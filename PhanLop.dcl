@@ -1,0 +1,197 @@
+﻿// ============================================================================
+// PhanLop.dcl - Hộp thoại cấu hình Lisp Phân Lớp Đắp Nền Đường / Hố Móng
+// ============================================================================
+
+phanlop_dlg : dialog {
+    label = "PHÂN LỚP ĐẤT ĐẮP CHUYÊN NGHIỆP (K95 / K98) - v2.4.3";
+    spacer;
+
+    : row {
+        // --- COT TRAI: THONG SO CHIA LOP ---
+        : boxed_column {
+            label = "1. Thông số phân lớp";
+            width = 38;
+
+            : popup_list {
+                key = "mcn_type";
+                label = "MCN điển hình:";
+                list = "Tự động theo Km (đọc text đã chọn)\nLoại 1 (Hbv<=15cm)\nLoại 2 (Hbv 15~65cm)\nLoại 3 (nền đất yếu, cát K90)\nLoại 4 (Hbv>65cm)\nLoại 5 (bất đối xứng)\nSiêu cao loại 1\nSiêu cao loại 2\nThủ công (không dùng MCN)";
+                edit_width = 30;
+            }
+
+            : radio_row {
+                key = "mode_k";
+                label = "Chế độ chia:";
+                : radio_button {
+                    key = "mode_uniform";
+                    label = "Lớp đều";
+                }
+                : radio_button {
+                    key = "mode_k98_k95";
+                    label = "K98 + K95";
+                }
+            }
+
+            : edit_box {
+                key = "h_k95";
+                label = "Chiều dày lớp thường / K95 (m):";
+                edit_width = 10;
+            }
+            : edit_box {
+                key = "total_k98";
+                label = "Tổng chiều dày khu K98 đỉnh (m):";
+                edit_width = 10;
+            }
+            : edit_box {
+                key = "h_k98";
+                label = "Chiều dày mỗi lớp K98 (m):";
+                edit_width = 10;
+            }
+
+            spacer_0;
+
+            : popup_list {
+                key = "dir_mode";
+                label = "Hướng chia:";
+                list = "Từ dưới lên (Bottom-Up)\nTừ trên xuống (Top-Down)";
+                edit_width = 24;
+            }
+            : popup_list {
+                key = "rem_mode";
+                label = "Xử lý lớp lẻ:";
+                list = "Gộp vào lớp kề nếu < Hmin\nGiữ nguyên tất cả lớp lẻ\nChia đều chiều dày các lớp";
+                edit_width = 24;
+            }
+            : edit_box {
+                key = "h_min";
+                label = "Chiều dày tối thiểu Hmin (m):";
+                edit_width = 10;
+            }
+        }
+
+        // --- COT PHAI: DON VI, HIEN THI & XUAT ---
+        : boxed_column {
+            label = "2. Đơn vị, Ghi chú & Xuất dữ liệu";
+            width = 40;
+
+            : row {
+                : popup_list {
+                    key = "unit_mode";
+                    label = "Đơn vị vẽ:";
+                    list = "Mét (1 unit = 1m)\nMilimét (1000 unit = 1m)\nCentimét (100 unit = 1m)";
+                    edit_width = 18;
+                }
+                : edit_box {
+                    key = "prec";
+                    label = "Số lẻ:";
+                    edit_width = 4;
+                }
+            }
+
+            : edit_box {
+                key = "prefix";
+                label = "Tiền tố tên lớp:";
+                edit_width = 14;
+            }
+            : edit_box {
+                key = "txt_h";
+                label = "Chiều cao chữ (theo đơn vị vẽ):";
+                edit_width = 10;
+            }
+
+            : popup_list {
+                key = "label_fmt";
+                label = "Kiểu ghi chú:";
+                list = "Tên lớp + Diện tích (VD: Lớp 1 - S=4.50m2)\nChỉ tên lớp (VD: Lớp 1)\nTên + K + Diện tích (VD: L1 [K95] S=4.50)\nKhông ghi chú";
+                edit_width = 24;
+            }
+
+            : toggle {
+                key = "num_top_down";
+                label = "Đánh số thứ tự từ trên xuống";
+            }
+
+            spacer_0;
+
+            : row {
+                : toggle {
+                    key = "draw_line";
+                    label = "Vẽ đường chia";
+                }
+                : toggle {
+                    key = "draw_bnd";
+                    label = "Tạo Polyline lớp";
+                }
+            }
+            : row {
+                : toggle {
+                    key = "draw_hatch";
+                    label = "Tô Hatch xen kẽ";
+                }
+                : popup_list {
+                    key = "hatch_pat";
+                    label = "Mẫu:";
+                    list = "ANSI31\nANSI37\nSOLID\nNET";
+                    edit_width = 10;
+                }
+            }
+            : edit_box {
+                key = "hatch_scl";
+                label = "Tỷ lệ Hatch:";
+                edit_width = 10;
+            }
+            : row {
+                : toggle {
+                    key = "out_table";
+                    label = "Chèn bảng thống kê CAD";
+                }
+                : toggle {
+                    key = "out_csv";
+                    label = "Xuất file CSV/Excel";
+                }
+            }
+        }
+    }
+
+    spacer;
+
+    : boxed_radio_row {
+        label = "3. Phương thức chọn vùng phân lớp";
+        : radio_button {
+            key = "sel_pline";
+            label = "Chọn Polyline kín (hỗ trợ nhiều vùng)";
+        }
+        : radio_button {
+            key = "sel_pick";
+            label = "Pick điểm bên trong vùng (Boundary)";
+        }
+        : radio_button {
+            key = "sel_hatch";
+            label = "Chọn Hatch có sẵn (nhanh, khuyên dùng cho MCN)";
+        }
+    }
+
+    spacer;
+
+    : row {
+        fixed_width = true;
+        alignment = centered;
+        : button {
+            key = "accept";
+            label = "  THỰC HIỆN (OK)  ";
+            is_default = true;
+            width = 20;
+        }
+        : button {
+            key = "reset_def";
+            label = "Mặc định";
+            width = 14;
+        }
+        : button {
+            key = "cancel";
+            label = "Hủy bỏ";
+            is_cancel = true;
+            width = 14;
+        }
+    }
+}

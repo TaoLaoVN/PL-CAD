@@ -1,0 +1,1754 @@
+;;; ============================================================================
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.4.3
+;;; Tinh nang:
+;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
+;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
+;;;   - Xu ly lop le linh hoat (Gop / Giu nguyen / Chia deu)
+;;;   - Ho tro chon nhieu Polyline kin hoac Pick diem tao Boundary
+;;;   - Tu dong ve duong chia, tao Boundary Polyline, to Hatch xen ke
+;;;   - Danh so lop & ghi dien tich tai tam vung rong nhat cua tung lop
+;;;   - Xuat bang thong ke AutoCAD Table & xuat file CSV/Excel
+;;; Lenh:
+;;;   - PHANLOP (hoac PLP) : Mo hop thoai cau hinh va thuc hien
+;;;   - PLQ                : Chay nhanh theo cau hinh gan nhat
+;;;   - PLRESET            : Khoi phuc cau hinh mac dinh
+;;; Luu y:
+;;;   - Phan lop cat theo phuong ngang song song truc X (tang theo truc Y cua WCS),
+;;;     ap dung cho mat cat ngang ve trong mat phang XY.
+;;; ============================================================================
+
+(vl-load-com)
+
+;;; ----------------------------------------------------------------------------
+;;; 1. CAU HINH MAC DINH & LUU TRU
+;;; ----------------------------------------------------------------------------
+(defun PL:DefaultConfig ()
+  (list
+    (cons "mode_k"       1)       ; 0 = Lop deu, 1 = K98 + K95
+    (cons "h_k95"        0.25)    ; Chieu day lop thuong / K95 (m)
+    (cons "total_k98"    0.50)    ; Tong chieu day khu K98 dinh (m)
+    (cons "h_k98"        0.25)    ; Chieu day moi lop K98 (m)
+    (cons "dir_mode"     0)       ; 0 = Tu duoi len, 1 = Tu tren xuong
+    (cons "rem_mode"     0)       ; 0 = Gop neu < Hmin, 1 = Giu nguyen, 2 = Chia deu
+    (cons "h_min"        0.10)    ; Chieu day toi thieu (m)
+    (cons "unit_mode"    0)       ; 0 = m, 1 = mm, 2 = cm
+    (cons "prec"         2)       ; So chu so thap phan
+    (cons "prefix"       "L\U+1EDBp ")  ; Tien to ten lop
+    (cons "txt_h"        0.20)    ; Chieu cao chu
+    (cons "label_fmt"    0)       ; 0 = Ten + S, 1 = Chi ten, 2 = Ten + K + S, 3 = Khong ghi
+    (cons "num_top_down" 0)       ; 0 = Danh so tu duoi len, 1 = Tu tren xuong
+    (cons "draw_line"    1)       ; 1 = Ve duong chia ngang
+    (cons "draw_bnd"     0)       ; 1 = Tao Polyline kin tung lop
+    (cons "draw_hatch"   1)       ; 1 = To Hatch xen ke
+    (cons "hatch_pat"    0)       ; 0=ANSI31, 1=ANSI37, 2=SOLID, 3=NET
+    (cons "hatch_scl"    1.0)     ; Ty le Hatch
+    (cons "out_table"    1)       ; 1 = Chen bang thong ke CAD
+    (cons "out_csv"      0)       ; 1 = Xuat file CSV
+    (cons "mcn_type"     0)       ; 0 = tu dong theo Km, 1..7 = loai trong PL:MCN-TABLE, 8 = thu cong
+    (cons "sel_mode"     0)       ; 0 = Chon Polyline, 1 = Pick diem
+  )
+)
+
+(defun PL:GetCfg (key)
+  (cdr (assoc key *PL:CFG*))
+)
+
+(defun PL:SetCfg (key val)
+  (if (assoc key *PL:CFG*)
+    (setq *PL:CFG* (subst (cons key val) (assoc key *PL:CFG*) *PL:CFG*))
+    (setq *PL:CFG* (append *PL:CFG* (list (cons key val))))
+  )
+)
+
+(defun PL:SaveConfigToEnv (/ item val)
+  (foreach item *PL:CFG*
+    (setq val (cdr item))
+    (setenv (strcat "PL_CFG_" (car item))
+      (cond
+        ((= (type val) 'INT) (itoa val))
+        ((= (type val) 'REAL) (rtos val 2 6))
+        ((= (type val) 'STR) val)
+        (T "")
+      )
+    )
+  )
+)
+
+(defun PL:LoadConfigFromEnv (/ def item key raw typ)
+  (setq def (PL:DefaultConfig))
+  (setq *PL:CFG* nil)
+  (foreach item def
+    (setq key (car item))
+    (setq typ (type (cdr item)))
+    (setq raw (getenv (strcat "PL_CFG_" key)))
+    (if (if (= typ 'STR) raw (and raw (/= raw "")))
+      (setq *PL:CFG*
+        (append *PL:CFG*
+          (list
+            (cons key
+              (cond
+                ((= typ 'INT) (atoi raw))
+                ((= typ 'REAL) (atof raw))
+                (T raw)
+              )
+            )
+          )
+        )
+      )
+      (setq *PL:CFG* (append *PL:CFG* (list item)))
+    )
+  )
+)
+
+(if (null *PL:CFG*) (PL:LoadConfigFromEnv))
+
+;;; ----------------------------------------------------------------------------
+;;; 2. QUAN LY LAYER & TIEN ICH HE THONG
+;;; ----------------------------------------------------------------------------
+(defun PL:EnsureLayer (doc name color / layers lyr)
+  (setq layers (vla-get-Layers doc))
+  (if (vl-catch-all-error-p (vl-catch-all-apply 'vla-Item (list layers name)))
+    (progn
+      (setq lyr (vla-Add layers name))
+      (if color (vla-put-Color lyr color))
+    )
+  )
+  name
+)
+
+(defun PL:BeginSys (doc)
+  (setq *PL:OLD_OSMODE*  (getvar "OSMODE"))
+  (setq *PL:OLD_CMDECHO* (getvar "CMDECHO"))
+  (setq *PL:OLD_PEDIT*   (getvar "PEDITACCEPT"))
+  (setq *PL:OLD_CLAYER*  (getvar "CLAYER"))
+  (setvar "OSMODE" 0)
+  (setvar "CMDECHO" 0)
+  (setvar "PEDITACCEPT" 1)
+  (vla-StartUndoMark doc)
+)
+
+(defun PL:EndSys (doc)
+  (if *PL:OLD_OSMODE*  (setvar "OSMODE" *PL:OLD_OSMODE*))
+  (if *PL:OLD_CMDECHO* (setvar "CMDECHO" *PL:OLD_CMDECHO*))
+  (if *PL:OLD_PEDIT*   (setvar "PEDITACCEPT" *PL:OLD_PEDIT*))
+  (if *PL:OLD_CLAYER*  (setvar "CLAYER" *PL:OLD_CLAYER*))
+  (vl-catch-all-apply 'vla-EndUndoMark (list doc))
+)
+
+;;; ----------------------------------------------------------------------------
+;;; 3. DCL DIALOG (HO TRO TIM FILE HOAC TAO TAM TU DONG)
+;;; ----------------------------------------------------------------------------
+(defun PL:WriteFallbackDCL (path / lines f ln)
+  ;; Noi dung sinh tu PhanLop.dcl (chi dung khi khong tim thay file .dcl)
+  (setq lines
+    '(
+          "phanlop_dlg : dialog {"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.4.3\";"
+          "    spacer;"
+          "    : row {"
+          "        : boxed_column {"
+          "            label = \"1. Th\U+00F4ng s\U+1ED1 ph\U+00E2n l\U+1EDBp\";"
+          "            width = 38;"
+          "            : popup_list {"
+          "                key = \"mcn_type\";"
+          "                label = \"MCN \U+0111i\U+1EC3n h\U+00ECnh:\";"
+          "                list = \"T\U+1EF1 \U+0111\U+1ED9ng theo Km (\U+0111\U+1ECDc text \U+0111\U+00E3 ch\U+1ECDn)\\nLo\U+1EA1i 1 (Hbv<=15cm)\\nLo\U+1EA1i 2 (Hbv 15~65cm)\\nLo\U+1EA1i 3 (n\U+1EC1n \U+0111\U+1EA5t y\U+1EBFu, c\U+00E1t K90)\\nLo\U+1EA1i 4 (Hbv>65cm)\\nLo\U+1EA1i 5 (b\U+1EA5t \U+0111\U+1ED1i x\U+1EE9ng)\\nSi\U+00EAu cao lo\U+1EA1i 1\\nSi\U+00EAu cao lo\U+1EA1i 2\\nTh\U+1EE7 c\U+00F4ng (kh\U+00F4ng d\U+00F9ng MCN)\";"
+          "                edit_width = 30;"
+          "            }"
+          "            : radio_row {"
+          "                key = \"mode_k\";"
+          "                label = \"Ch\U+1EBF \U+0111\U+1ED9 chia:\";"
+          "                : radio_button {"
+          "                    key = \"mode_uniform\";"
+          "                    label = \"L\U+1EDBp \U+0111\U+1EC1u\";"
+          "                }"
+          "                : radio_button {"
+          "                    key = \"mode_k98_k95\";"
+          "                    label = \"K98 + K95\";"
+          "                }"
+          "            }"
+          "            : edit_box {"
+          "                key = \"h_k95\";"
+          "                label = \"Chi\U+1EC1u d\U+00E0y l\U+1EDBp th\U+01B0\U+1EDDng / K95 (m):\";"
+          "                edit_width = 10;"
+          "            }"
+          "            : edit_box {"
+          "                key = \"total_k98\";"
+          "                label = \"T\U+1ED5ng chi\U+1EC1u d\U+00E0y khu K98 \U+0111\U+1EC9nh (m):\";"
+          "                edit_width = 10;"
+          "            }"
+          "            : edit_box {"
+          "                key = \"h_k98\";"
+          "                label = \"Chi\U+1EC1u d\U+00E0y m\U+1ED7i l\U+1EDBp K98 (m):\";"
+          "                edit_width = 10;"
+          "            }"
+          "            spacer_0;"
+          "            : popup_list {"
+          "                key = \"dir_mode\";"
+          "                label = \"H\U+01B0\U+1EDBng chia:\";"
+          "                list = \"T\U+1EEB d\U+01B0\U+1EDBi l\U+00EAn (Bottom-Up)\\nT\U+1EEB tr\U+00EAn xu\U+1ED1ng (Top-Down)\";"
+          "                edit_width = 24;"
+          "            }"
+          "            : popup_list {"
+          "                key = \"rem_mode\";"
+          "                label = \"X\U+1EED l\U+00FD l\U+1EDBp l\U+1EBB:\";"
+          "                list = \"G\U+1ED9p v\U+00E0o l\U+1EDBp k\U+1EC1 n\U+1EBFu < Hmin\\nGi\U+1EEF nguy\U+00EAn t\U+1EA5t c\U+1EA3 l\U+1EDBp l\U+1EBB\\nChia \U+0111\U+1EC1u chi\U+1EC1u d\U+00E0y c\U+00E1c l\U+1EDBp\";"
+          "                edit_width = 24;"
+          "            }"
+          "            : edit_box {"
+          "                key = \"h_min\";"
+          "                label = \"Chi\U+1EC1u d\U+00E0y t\U+1ED1i thi\U+1EC3u Hmin (m):\";"
+          "                edit_width = 10;"
+          "            }"
+          "        }"
+          "        : boxed_column {"
+          "            label = \"2. \U+0110\U+01A1n v\U+1ECB, Ghi ch\U+00FA & Xu\U+1EA5t d\U+1EEF li\U+1EC7u\";"
+          "            width = 40;"
+          "            : row {"
+          "                : popup_list {"
+          "                    key = \"unit_mode\";"
+          "                    label = \"\U+0110\U+01A1n v\U+1ECB v\U+1EBD:\";"
+          "                    list = \"M\U+00E9t (1 unit = 1m)\\nMilim\U+00E9t (1000 unit = 1m)\\nCentim\U+00E9t (100 unit = 1m)\";"
+          "                    edit_width = 18;"
+          "                }"
+          "                : edit_box {"
+          "                    key = \"prec\";"
+          "                    label = \"S\U+1ED1 l\U+1EBB:\";"
+          "                    edit_width = 4;"
+          "                }"
+          "            }"
+          "            : edit_box {"
+          "                key = \"prefix\";"
+          "                label = \"Ti\U+1EC1n t\U+1ED1 t\U+00EAn l\U+1EDBp:\";"
+          "                edit_width = 14;"
+          "            }"
+          "            : edit_box {"
+          "                key = \"txt_h\";"
+          "                label = \"Chi\U+1EC1u cao ch\U+1EEF (theo \U+0111\U+01A1n v\U+1ECB v\U+1EBD):\";"
+          "                edit_width = 10;"
+          "            }"
+          "            : popup_list {"
+          "                key = \"label_fmt\";"
+          "                label = \"Ki\U+1EC3u ghi ch\U+00FA:\";"
+          "                list = \"T\U+00EAn l\U+1EDBp + Di\U+1EC7n t\U+00EDch (VD: L\U+1EDBp 1 - S=4.50m2)\\nCh\U+1EC9 t\U+00EAn l\U+1EDBp (VD: L\U+1EDBp 1)\\nT\U+00EAn + K + Di\U+1EC7n t\U+00EDch (VD: L1 [K95] S=4.50)\\nKh\U+00F4ng ghi ch\U+00FA\";"
+          "                edit_width = 24;"
+          "            }"
+          "            : toggle {"
+          "                key = \"num_top_down\";"
+          "                label = \"\U+0110\U+00E1nh s\U+1ED1 th\U+1EE9 t\U+1EF1 t\U+1EEB tr\U+00EAn xu\U+1ED1ng\";"
+          "            }"
+          "            spacer_0;"
+          "            : row {"
+          "                : toggle {"
+          "                    key = \"draw_line\";"
+          "                    label = \"V\U+1EBD \U+0111\U+01B0\U+1EDDng chia\";"
+          "                }"
+          "                : toggle {"
+          "                    key = \"draw_bnd\";"
+          "                    label = \"T\U+1EA1o Polyline l\U+1EDBp\";"
+          "                }"
+          "            }"
+          "            : row {"
+          "                : toggle {"
+          "                    key = \"draw_hatch\";"
+          "                    label = \"T\U+00F4 Hatch xen k\U+1EBD\";"
+          "                }"
+          "                : popup_list {"
+          "                    key = \"hatch_pat\";"
+          "                    label = \"M\U+1EABu:\";"
+          "                    list = \"ANSI31\\nANSI37\\nSOLID\\nNET\";"
+          "                    edit_width = 10;"
+          "                }"
+          "            }"
+          "            : edit_box {"
+          "                key = \"hatch_scl\";"
+          "                label = \"T\U+1EF7 l\U+1EC7 Hatch:\";"
+          "                edit_width = 10;"
+          "            }"
+          "            : row {"
+          "                : toggle {"
+          "                    key = \"out_table\";"
+          "                    label = \"Ch\U+00E8n b\U+1EA3ng th\U+1ED1ng k\U+00EA CAD\";"
+          "                }"
+          "                : toggle {"
+          "                    key = \"out_csv\";"
+          "                    label = \"Xu\U+1EA5t file CSV/Excel\";"
+          "                }"
+          "            }"
+          "        }"
+          "    }"
+          "    spacer;"
+          "    : boxed_radio_row {"
+          "        label = \"3. Ph\U+01B0\U+01A1ng th\U+1EE9c ch\U+1ECDn v\U+00F9ng ph\U+00E2n l\U+1EDBp\";"
+          "        : radio_button {"
+          "            key = \"sel_pline\";"
+          "            label = \"Ch\U+1ECDn Polyline k\U+00EDn (h\U+1ED7 tr\U+1EE3 nhi\U+1EC1u v\U+00F9ng)\";"
+          "        }"
+          "        : radio_button {"
+          "            key = \"sel_pick\";"
+          "            label = \"Pick \U+0111i\U+1EC3m b\U+00EAn trong v\U+00F9ng (Boundary)\";"
+          "        }"
+          "        : radio_button {"
+          "            key = \"sel_hatch\";"
+          "            label = \"Ch\U+1ECDn Hatch c\U+00F3 s\U+1EB5n (nhanh, khuy\U+00EAn d\U+00F9ng cho MCN)\";"
+          "        }"
+          "    }"
+          "    spacer;"
+          "    : row {"
+          "        fixed_width = true;"
+          "        alignment = centered;"
+          "        : button {"
+          "            key = \"accept\";"
+          "            label = \"  TH\U+1EF0C HI\U+1EC6N (OK)  \";"
+          "            is_default = true;"
+          "            width = 20;"
+          "        }"
+          "        : button {"
+          "            key = \"reset_def\";"
+          "            label = \"M\U+1EB7c \U+0111\U+1ECBnh\";"
+          "            width = 14;"
+          "        }"
+          "        : button {"
+          "            key = \"cancel\";"
+          "            label = \"H\U+1EE7y b\U+1ECF\";"
+          "            is_cancel = true;"
+          "            width = 14;"
+          "        }"
+          "    }"
+          "}"
+     ))
+  (if (not (PL:WriteUtf8 path lines))
+    (if (setq f (open path "w"))
+      (progn (foreach ln lines (write-line ln f)) (close f))
+    )
+  )
+)
+
+(defun PL:SyncDialogTiles ()
+  (if (= (PL:GetCfg "mode_k") 0)
+    (progn
+      (set_tile "mode_uniform" "1")
+      (set_tile "mode_k98_k95" "0")
+      (mode_tile "total_k98" 1)
+      (mode_tile "h_k98" 1)
+    )
+    (progn
+      (set_tile "mode_uniform" "0")
+      (set_tile "mode_k98_k95" "1")
+      (mode_tile "total_k98" 0)
+      (mode_tile "h_k98" 0)
+    )
+  )
+  (set_tile "mcn_type"     (itoa (PL:GetCfg "mcn_type")))
+  (set_tile "h_k95"        (rtos (PL:GetCfg "h_k95") 2 4))
+  (set_tile "total_k98"    (rtos (PL:GetCfg "total_k98") 2 4))
+  (set_tile "h_k98"        (rtos (PL:GetCfg "h_k98") 2 4))
+  (set_tile "dir_mode"     (itoa (PL:GetCfg "dir_mode")))
+  (set_tile "rem_mode"     (itoa (PL:GetCfg "rem_mode")))
+  (set_tile "h_min"        (rtos (PL:GetCfg "h_min") 2 4))
+  (mode_tile "h_min" (if (= (PL:GetCfg "rem_mode") 0) 0 1))
+
+  (set_tile "unit_mode"    (itoa (PL:GetCfg "unit_mode")))
+  (set_tile "prec"         (itoa (PL:GetCfg "prec")))
+  (set_tile "prefix"       (PL:GetCfg "prefix"))
+  (set_tile "txt_h"        (rtos (PL:GetCfg "txt_h") 2 4))
+  (set_tile "label_fmt"    (itoa (PL:GetCfg "label_fmt")))
+  (set_tile "num_top_down" (itoa (PL:GetCfg "num_top_down")))
+  (set_tile "draw_line"    (itoa (PL:GetCfg "draw_line")))
+  (set_tile "draw_bnd"     (itoa (PL:GetCfg "draw_bnd")))
+  (set_tile "draw_hatch"   (itoa (PL:GetCfg "draw_hatch")))
+  (set_tile "hatch_pat"    (itoa (PL:GetCfg "hatch_pat")))
+  (set_tile "hatch_scl"    (rtos (PL:GetCfg "hatch_scl") 2 4))
+  (mode_tile "hatch_pat" (if (= (PL:GetCfg "draw_hatch") 1) 0 1))
+  (mode_tile "hatch_scl" (if (= (PL:GetCfg "draw_hatch") 1) 0 1))
+
+  (set_tile "out_table"    (itoa (PL:GetCfg "out_table")))
+  (set_tile "out_csv"      (itoa (PL:GetCfg "out_csv")))
+  (set_tile "sel_pline" (if (= (PL:GetCfg "sel_mode") 0) "1" "0"))
+  (set_tile "sel_pick"  (if (= (PL:GetCfg "sel_mode") 1) "1" "0"))
+  (set_tile "sel_hatch" (if (= (PL:GetCfg "sel_mode") 2) "1" "0"))
+)
+
+(defun PL:ReadDialogTiles (/ hk95 tk98 hk98 hmin txth hscl prec)
+  (PL:SetCfg "mode_k" (if (= (get_tile "mode_k98_k95") "1") 1 0))
+  (setq hk95 (atof (get_tile "h_k95")))
+  (setq tk98 (atof (get_tile "total_k98")))
+  (setq hk98 (atof (get_tile "h_k98")))
+  (setq hmin (atof (get_tile "h_min")))
+  (setq txth (atof (get_tile "txt_h")))
+  (setq hscl (atof (get_tile "hatch_scl")))
+  (setq prec (atoi (get_tile "prec")))
+
+  (if (<= hk95 0.0) (setq hk95 0.25))
+  (if (< tk98 0.0)  (setq tk98 0.50))
+  (if (<= hk98 0.0) (setq hk98 0.25))
+  (if (< hmin 0.0)  (setq hmin 0.0))
+  (if (<= txth 0.0) (setq txth 0.20))
+  (if (<= hscl 0.0) (setq hscl 1.0))
+  (if (< prec 0)    (setq prec 0))
+  (if (> prec 6)    (setq prec 6))
+
+  (PL:SetCfg "mcn_type"     (atoi (get_tile "mcn_type")))
+  (PL:SetCfg "h_k95"        hk95)
+  (PL:SetCfg "total_k98"    tk98)
+  (PL:SetCfg "h_k98"        hk98)
+  (PL:SetCfg "dir_mode"     (atoi (get_tile "dir_mode")))
+  (PL:SetCfg "rem_mode"     (atoi (get_tile "rem_mode")))
+  (PL:SetCfg "h_min"        hmin)
+  (PL:SetCfg "unit_mode"    (atoi (get_tile "unit_mode")))
+  (PL:SetCfg "prec"         prec)
+  (PL:SetCfg "prefix"       (get_tile "prefix"))
+  (PL:SetCfg "txt_h"        txth)
+  (PL:SetCfg "label_fmt"    (atoi (get_tile "label_fmt")))
+  (PL:SetCfg "num_top_down" (atoi (get_tile "num_top_down")))
+  (PL:SetCfg "draw_line"    (atoi (get_tile "draw_line")))
+  (PL:SetCfg "draw_bnd"     (atoi (get_tile "draw_bnd")))
+  (PL:SetCfg "draw_hatch"   (atoi (get_tile "draw_hatch")))
+  (PL:SetCfg "hatch_pat"    (atoi (get_tile "hatch_pat")))
+  (PL:SetCfg "hatch_scl"    hscl)
+  (PL:SetCfg "out_table"    (atoi (get_tile "out_table")))
+  (PL:SetCfg "out_csv"      (atoi (get_tile "out_csv")))
+  (PL:SetCfg "sel_mode"     (cond ((= (get_tile "sel_hatch") "1") 2)
+                                  ((= (get_tile "sel_pick") "1") 1)
+                                  (T 0)))
+)
+
+(defun PL:ShowDialog (/ dclPath dclId res)
+  (setq dclPath (findfile "PhanLop.dcl"))
+  (if (null dclPath)
+    (progn
+      (setq dclPath (strcat (getvar "TEMPPREFIX") "PhanLop_auto.dcl"))
+      (PL:WriteFallbackDCL dclPath)
+    )
+  )
+  (setq dclId (load_dialog dclPath))
+  (if (not (new_dialog "phanlop_dlg" dclId))
+    (progn
+      (unload_dialog dclId)
+      (alert "Kh\U+00F4ng th\U+1EC3 m\U+1EDF h\U+1ED9p tho\U+1EA1i PhanLop.dcl!")
+      nil
+    )
+    (progn
+      (PL:SyncDialogTiles)
+
+      (action_tile "mcn_type"     "(PL:OnMcnTile)")
+      (action_tile "mode_uniform" "(mode_tile \"total_k98\" 1)(mode_tile \"h_k98\" 1)")
+      (action_tile "mode_k98_k95" "(mode_tile \"total_k98\" 0)(mode_tile \"h_k98\" 0)")
+      (action_tile "rem_mode"     "(mode_tile \"h_min\" (if (= $value \"0\") 0 1))")
+      (action_tile "draw_hatch"   "(mode_tile \"hatch_pat\" (if (= $value \"1\") 0 1))(mode_tile \"hatch_scl\" (if (= $value \"1\") 0 1))")
+      (action_tile "reset_def"    "(setq *PL:CFG* (PL:DefaultConfig))(PL:SyncDialogTiles)")
+      (action_tile "accept"       "(PL:ReadDialogTiles)(PL:SaveConfigToEnv)(done_dialog 1)")
+      (action_tile "cancel"       "(done_dialog 0)")
+
+      (setq res (start_dialog))
+      (unload_dialog dclId)
+      (= res 1)
+    )
+  )
+)
+
+;;; ----------------------------------------------------------------------------
+;;; 4. TINH TOAN KHOANG CHIA LOP (INTERVALS)
+;;; ----------------------------------------------------------------------------
+(defun PL:SliceZone (zBot zTop hStep dirMode remMode hMin kLabel / dz n step y nextY lst i)
+  (setq dz (- zTop zBot))
+  (if (> dz 1e-6)
+    (cond
+      ;; Chia deu
+      ((= remMode 2)
+        (setq n (fix (/ dz hStep)))
+        (if (> (- dz (* n hStep)) 1e-6) (setq n (1+ n)))
+        (if (< n 1) (setq n 1))
+        (setq step (/ dz (float n)))
+        (setq i 0)
+        (while (< i n)
+          (setq y (+ zBot (* i step)))
+          (setq nextY (if (= i (1- n)) zTop (+ zBot (* (1+ i) step))))
+          (setq lst (append lst (list (list y nextY kLabel))))
+          (setq i (1+ i))
+        )
+      )
+      ;; Tu duoi len
+      ((= dirMode 0)
+        (setq y zBot)
+        (while (< (+ y hStep) (- zTop 1e-6))
+          (setq lst (append lst (list (list y (+ y hStep) kLabel))))
+          (setq y (+ y hStep))
+        )
+        (if (and (= remMode 0) (< (- zTop y) hMin) lst)
+          ;; Gop lop du vao lop ke cuoi
+          (setq lst
+            (append
+              (reverse (cdr (reverse lst)))
+              (list (list (car (last lst)) zTop kLabel))
+            )
+          )
+          (if (> (- zTop y) 1e-6)
+            (setq lst (append lst (list (list y zTop kLabel))))
+          )
+        )
+      )
+      ;; Tu tren xuong
+      (T
+        (setq y zTop)
+        (while (> (- y hStep) (+ zBot 1e-6))
+          (setq lst (cons (list (- y hStep) y kLabel) lst))
+          (setq y (- y hStep))
+        )
+        (if (and (= remMode 0) (< (- y zBot) hMin) lst)
+          ;; Gop lop du vao lop ke thap nhat
+          (setq lst
+            (cons
+              (list zBot (cadr (car lst)) kLabel)
+              (cdr lst)
+            )
+          )
+          (if (> (- y zBot) 1e-6)
+            (setq lst (cons (list zBot y kLabel) lst))
+          )
+        )
+      )
+    )
+  )
+  lst
+)
+
+(defun PL:BuildIntervals0 (minY maxY unitScale / modeK hk95 tk98 hk98 hmin dirMode remMode ySplit res)
+  (setq modeK   (PL:GetCfg "mode_k"))
+  (setq hk95    (* (PL:GetCfg "h_k95") unitScale))
+  (setq tk98    (* (PL:GetCfg "total_k98") unitScale))
+  (setq hk98    (* (PL:GetCfg "h_k98") unitScale))
+  (setq hmin    (* (PL:GetCfg "h_min") unitScale))
+  (setq dirMode (PL:GetCfg "dir_mode"))
+  (setq remMode (PL:GetCfg "rem_mode"))
+
+  (if (or (= modeK 0) (<= tk98 1e-6))
+    (setq res (PL:SliceZone minY maxY hk95 dirMode remMode hmin (if (= modeK 0) "" "K95")))
+    (progn
+      (setq ySplit (- maxY tk98))
+      (if (<= ySplit (+ minY 1e-6))
+        (setq res (PL:SliceZone minY maxY hk98 dirMode remMode hmin "K98"))
+        (setq res
+          (append
+            (PL:SliceZone minY ySplit hk95 dirMode remMode hmin "K95")
+            (PL:SliceZone ySplit maxY hk98 dirMode remMode hmin "K98")
+          )
+        )
+      )
+    )
+  )
+  res
+)
+
+(defun PL:BuildIntervals (minY maxY unitScale / pt hs sy)
+  (if (and *PL:SAND* (null *PL:SANDY*))
+    (if (setq pt (getpoint "\nCh\U+1ECDn \U+0111i\U+1EC3m t\U+1EA1i ranh gi\U+1EDBi c\U+00E1t/\U+0111\U+1EA5t (cao \U+0111\U+1ED9 +1,40): "))
+      (setq *PL:SANDY* (cadr pt))
+    )
+  )
+  (setq sy *PL:SANDY*)
+  (if (and *PL:SAND* sy (> sy (+ minY 1e-6)) (< sy (- maxY 1e-6)))
+    (append
+      (PL:SliceZone minY sy (* (PL:GetCfg "h_k95") unitScale) (PL:GetCfg "dir_mode") (PL:GetCfg "rem_mode") (* (PL:GetCfg "h_min") unitScale) "K90")
+      (PL:BuildIntervals0 sy maxY unitScale)
+    )
+    (PL:BuildIntervals0 minY maxY unitScale)
+  )
+)
+
+;;; ----------------------------------------------------------------------------
+;;; 5. HINH HOC REGION, CAT LOP, TIM TAM & VE DOI TUONG
+;;; ----------------------------------------------------------------------------
+(defun PL:MakeRectRegion (ms x1 y1 x2 y2 / pts arr pl regArr reg)
+  (setq pts (list x1 y1 x2 y1 x2 y2 x1 y2))
+  (setq arr (vlax-make-safearray vlax-vbDouble (cons 0 7)))
+  (vlax-safearray-fill arr pts)
+  (setq pl (vla-AddLightWeightPolyline ms arr))
+  (vla-put-Closed pl :vlax-true)
+  (setq regArr (vlax-invoke ms 'AddRegion (list pl)))
+  (vla-Delete pl)
+  (if regArr (car regArr) nil)
+)
+
+(defun PL:ExplodeToCurves (ent / res sub)
+  (if (= (vla-get-ObjectName ent) "AcDbRegion")
+    (progn
+      (setq sub (vl-catch-all-apply 'vlax-invoke (list ent 'Explode)))
+      (vla-Delete ent)
+      (if (not (vl-catch-all-error-p sub))
+        (foreach s sub
+          (setq res (append res (PL:ExplodeToCurves s)))
+        )
+      )
+      res
+    )
+    (list ent)
+  )
+)
+
+(defun PL:IntersectYWithPline (ms pl xMin xMax y / ln pts xs i sorted dedup x)
+  (setq ln (vla-AddLine ms (vlax-3d-point (list xMin y 0.0)) (vlax-3d-point (list xMax y 0.0))))
+  (setq pts (vlax-invoke ln 'IntersectWith pl acExtendNone))
+  (vla-Delete ln)
+  (setq i 0)
+  (while (< i (length pts))
+    (setq xs (cons (nth i pts) xs))
+    (setq i (+ i 3))
+  )
+  (setq sorted (vl-sort xs '<))
+  ;; Loai bo giao diem trung khi cat dung qua dinh
+  (foreach x sorted
+    (if (or (null dedup) (> (abs (- x (car dedup))) 1e-5))
+      (setq dedup (cons x dedup))
+    )
+  )
+  (reverse dedup)
+)
+
+(defun PL:FindWidestMidX (ms pl xMin xMax y / xs i bestW bestX w)
+  (setq xs (PL:IntersectYWithPline ms pl xMin xMax y))
+  (if (or (null xs) (/= (rem (length xs) 2) 0))
+    (setq xs (PL:IntersectYWithPline ms pl xMin xMax (+ y 1e-4)))
+  )
+  (setq bestW -1.0 bestX nil i 0)
+  (while (< (1+ i) (length xs))
+    (setq w (- (nth (1+ i) xs) (nth i xs)))
+    (if (> w bestW)
+      (progn
+        (setq bestW w)
+        (setq bestX (* 0.5 (+ (nth i xs) (nth (1+ i) xs))))
+      )
+    )
+    (setq i (+ i 2))
+  )
+  bestX
+)
+
+(defun PL:DrawHorizontalCutLines (ms pl xMin xMax y lyrName / xs i ln)
+  (setq xs (PL:IntersectYWithPline ms pl xMin xMax y))
+  (setq i 0)
+  (while (< (1+ i) (length xs))
+    (if (> (- (nth (1+ i) xs) (nth i xs)) 1e-6)
+      (progn
+        (setq ln (vla-AddLine ms
+                   (vlax-3d-point (list (nth i xs) y 0.0))
+                   (vlax-3d-point (list (nth (1+ i) xs) y 0.0))
+                 ))
+        (vla-put-Layer ln lyrName)
+      )
+    )
+    (setq i (+ i 2))
+  )
+)
+
+(defun PL:JoinCurvesToPolylines (curves lyrName color / ss ent anchor newPls e obj oldPedit)
+  (setq ss (ssadd))
+  (foreach c curves
+    (if (and c (not (vlax-erased-p c)))
+      (progn
+        (setq ent (vlax-vla-object->ename c))
+        (if ent (ssadd ent ss))
+      )
+    )
+  )
+  (if (> (sslength ss) 0)
+    (progn
+      ;; Tao moc POINT tam de khong bi PEDIT xoa mat entlast
+      (setq oldPedit (getvar "PEDITACCEPT"))
+      (setvar "PEDITACCEPT" 1)
+      (setq anchor (entmakex '((0 . "POINT") (10 0.0 0.0 0.0))))
+      (sssetfirst nil nil) ; bo chon san (pickfirst) de PEDIT luon hoi Multiple
+      (command "._PEDIT" "_M" ss "" "_J" "0.0001" "")
+      (setvar "PEDITACCEPT" oldPedit)
+      (setq e (entnext anchor))
+      (while e
+        (if (member (cdr (assoc 0 (entget e))) '("LWPOLYLINE" "POLYLINE"))
+          (progn
+            (setq obj (vlax-ename->vla-object e))
+            (vla-put-Layer obj lyrName)
+            (if color (vla-put-Color obj color))
+            (setq newPls (cons obj newPls))
+          )
+        )
+        (setq e (entnext e))
+      )
+      (if anchor (entdel anchor))
+      ;; Xoa cac curve le khong duoc PEDIT gop thanh polyline
+      (foreach c curves
+        (if (and c (not (vlax-erased-p c)))
+          (vl-catch-all-apply 'vla-Delete (list c))
+        )
+      )
+    )
+  )
+  newPls
+)
+
+(defun PL:HatchPolylines (ms pls lyrName patName patScale color / h arr pl)
+  (foreach pl pls
+    (setq h (vl-catch-all-apply 'vla-AddHatch
+              (list ms acHatchPatternTypePredefined patName :vlax-false)))
+    (if (not (vl-catch-all-error-p h))
+      (progn
+        (vla-put-Layer h lyrName)
+        (if color (vla-put-Color h color))
+        (if (/= patName "SOLID")
+          (vla-put-PatternScale h patScale)
+        )
+        (setq arr (vlax-make-safearray vlax-vbObject '(0 . 0)))
+        (vlax-safearray-put-element arr 0 pl)
+        (vl-catch-all-apply 'vla-AppendOuterLoop (list h arr))
+        (vl-catch-all-apply 'vla-Evaluate (list h))
+      )
+    )
+  )
+)
+
+;;; ----------------------------------------------------------------------------
+;;; 6. XU LY MOT POLYLINE KIN
+;;; ----------------------------------------------------------------------------
+(setq *PL:CX* nil)
+
+(defun PL:SideInfo (ms reg sg yBot yTop minX maxX / cpy half ar mn mx res ok)
+  ;; Tra ve (dien_tich_tho x1 x2) cua phan Region o ben sg (-1 trai, 1 phai, 0 ca hai)
+  (setq cpy (vl-catch-all-apply 'vla-Copy (list reg)) ok T)
+  (if (vl-catch-all-error-p cpy)
+    nil
+    (progn
+      (if (/= sg 0)
+        (progn
+          (setq half
+            (if (< sg 0)
+              (PL:MakeRectRegion ms (- minX 10.0) (- yBot 1.0) *PL:CX* (+ yTop 1.0))
+              (PL:MakeRectRegion ms *PL:CX* (- yBot 1.0) (+ maxX 10.0) (+ yTop 1.0))))
+          (if half
+            (progn
+              (if (vl-catch-all-error-p (vl-catch-all-apply 'vla-Boolean (list cpy acIntersection half)))
+                (setq ok nil))
+              (if (not (vlax-erased-p half)) (vl-catch-all-apply 'vla-Delete (list half)))
+            )
+            (setq ok nil)
+          )
+        )
+      )
+      (if ok
+        (progn
+          (setq ar (vl-catch-all-apply 'vla-get-Area (list cpy)))
+          (if (and (not (vl-catch-all-error-p ar)) (> ar 1e-6))
+            (progn
+              (vla-GetBoundingBox cpy 'mn 'mx)
+              (setq mn (vlax-safearray->list mn) mx (vlax-safearray->list mx))
+              (setq res (list ar (car mn) (car mx)))
+            )
+          )
+        )
+      )
+      (if (not (vlax-erased-p cpy)) (vl-catch-all-apply 'vla-Delete (list cpy)))
+      res
+    )
+  )
+)
+
+(defun PL:RowWithKm (rw km)
+  (append (list (nth 0 rw) (nth 1 rw) (nth 2 rw) (nth 3 rw) (nth 4 rw) (nth 5 rw) (nth 6 rw))
+          (list km (nth 8 rw) (nth 9 rw) (nth 10 rw) (nth 11 rw)))
+)
+
+(defun PL:NumStr (v prec) (if (numberp v) (rtos v 2 prec) ""))
+
+(defun PL:RowCells (row prec)
+  ;; Cac o (tru STT) theo thu tu cot
+  (list (PL:RowKm row) (if (nth 8 row) (nth 8 row) "") (nth 1 row) (nth 2 row)
+        (rtos (nth 5 row) 2 prec)
+        (PL:NumStr (nth 11 row) prec) (PL:NumStr (nth 9 row) prec) (PL:NumStr (nth 10 row) prec)
+        (rtos (nth 6 row) 2 prec))
+)
+
+(defun PL:ProcessPolyline (doc ms plEnt regionIdx / plObj arr regArr baseReg minPt maxPt minX minY maxX maxY
+                                        unitMode unitScale areaScale intervals totalLayers idx
+                                        lyrLine lyrBnd lyrHatch lyrText drawLine drawBnd drawHatch
+                                        patName patScl prefix txtH prec lblFmt numTopDown
+                                        results item yBot yTop kLbl sliceReg layerReg boolRes areaRaw areaM2
+                                        yMid tx ty cent curves pls colorH colorB idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx)
+  (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
+  (setq plObj (vlax-ename->vla-object plEnt))
+  (if (/= (vla-get-Closed plObj) :vlax-true)
+    (progn
+      (prompt "\n[C\U+1EA3nh b\U+00E1o] B\U+1ECF qua Polyline h\U+1EDF (ch\U+01B0a \U+0111\U+00F3ng k\U+00EDn).")
+      nil
+    )
+    (progn
+      ;; Tao Region goc
+      (setq regArr (vl-catch-all-apply 'vlax-invoke (list ms 'AddRegion (list plObj))))
+      (if (or (vl-catch-all-error-p regArr) (null regArr))
+        (progn
+          (prompt "\n[L\U+1ED7i] Kh\U+00F4ng th\U+1EC3 t\U+1EA1o Region t\U+1EEB Polyline (c\U+00F3 th\U+1EC3 t\U+1EF1 c\U+1EAFt nhau).")
+          nil
+        )
+        (progn
+          (setq baseReg (car regArr))
+          (vla-GetBoundingBox plObj 'minPt 'maxPt)
+          (setq minPt (vlax-safearray->list minPt)
+                maxPt (vlax-safearray->list maxPt)
+                minX  (car minPt)
+                minY  (cadr minPt)
+                maxX  (car maxPt)
+                maxY  (cadr maxPt)
+          )
+
+          (setq unitMode  (PL:GetCfg "unit_mode"))
+          (setq unitScale (cond ((= unitMode 1) 1000.0) ((= unitMode 2) 100.0) (T 1.0)))
+          (setq areaScale (/ 1.0 (* unitScale unitScale)))
+
+          (setq intervals (PL:BuildIntervals minY maxY unitScale))
+          (setq totalLayers (length intervals))
+
+          ;; Dam bao cac Layer dau ra
+          (setq lyrLine  (PL:EnsureLayer doc "PL_DUONG_CHIA" 8))
+          (setq lyrBnd   (PL:EnsureLayer doc "PL_BOUNDARY"   3))
+          (setq lyrHatch (PL:EnsureLayer doc "PL_HATCH"      9))
+          (setq lyrText  (PL:EnsureLayer doc "PL_TEXT"       2))
+
+          (setq drawLine   (= (PL:GetCfg "draw_line") 1))
+          (setq drawBnd    (= (PL:GetCfg "draw_bnd") 1))
+          (setq drawHatch  (= (PL:GetCfg "draw_hatch") 1))
+          (setq patName    (nth (PL:GetCfg "hatch_pat") '("ANSI31" "ANSI37" "SOLID" "NET")))
+          (setq patScl     (* (PL:GetCfg "hatch_scl") unitScale))
+          (setq prefix     (PL:GetCfg "prefix"))
+          (setq txtH       (PL:GetCfg "txt_h"))
+          (setq prec       (PL:GetCfg "prec"))
+          (setq lblFmt     (PL:GetCfg "label_fmt"))
+          (setq numTopDown (= (PL:GetCfg "num_top_down") 1))
+          (setq regionLbl  (strcat "V\U+00F9ng " (itoa regionIdx)))
+
+          (setq idx 0)
+          (foreach item intervals
+            (setq idx (1+ idx))
+            (setq yBot (nth 0 item)
+                  yTop (nth 1 item)
+                  kLbl (nth 2 item)
+            )
+            (setq idxNum (if numTopDown (1+ (- totalLayers idx)) idx))
+            (setq idxStr (itoa idxNum))
+
+            ;; Cat Region bang hinh chu nhat ngang
+            (setq sliceReg (PL:MakeRectRegion ms (- minX 10.0) yBot (+ maxX 10.0) yTop))
+            (if sliceReg
+              (progn
+                (setq layerReg (vla-Copy baseReg))
+                (setq boolRes (vl-catch-all-apply 'vla-Boolean (list layerReg acIntersection sliceReg)))
+                (if (and sliceReg (not (vlax-erased-p sliceReg)))
+                  (vl-catch-all-apply 'vla-Delete (list sliceReg))
+                )
+                (setq areaRaw
+                  (if (vl-catch-all-error-p boolRes)
+                    boolRes
+                    (vl-catch-all-apply 'vla-get-Area (list layerReg))
+                  )
+                )
+              )
+              (setq layerReg nil areaRaw nil)
+            )
+
+            (if (and layerReg areaRaw (not (vl-catch-all-error-p areaRaw)) (> areaRaw 1e-6))
+              (progn
+                (setq areaM2 (* areaRaw areaScale))
+                (setq sideRows nil cx *PL:CX*)
+                (foreach sd (if cx (list (list "Tr\U+00E1i" -1) (list "Ph\U+1EA3i" 1)) (list (list "" 0)))
+                  (setq si (PL:SideInfo ms layerReg (cadr sd) yBot yTop minX maxX))
+                  (if si
+                    (progn
+                      (setq x1 (cadr si) x2 (caddr si))
+                      (setq sideRows
+                        (append sideRows
+                          (list
+                            (list (* (car si) areaScale) (car sd)
+                                  (cond ((null cx) nil) ((< (cadr sd) 0) (/ (- cx x2) unitScale)) (T (/ (- x1 cx) unitScale)))
+                                  (cond ((null cx) nil) ((< (cadr sd) 0) (/ (- cx x1) unitScale)) (T (/ (- x2 cx) unitScale)))
+                                  (/ (- x2 x1) unitScale))))))
+                  )
+                )
+
+                ;; Ve duong chia ngang tai yTop (tru dinh cao nhat)
+                (if (and drawLine (< yTop (- maxY 1e-6)))
+                  (PL:DrawHorizontalCutLines ms plObj (- minX 10.0) (+ maxX 10.0) yTop lyrLine)
+                )
+
+                ;; Tim toa do ghi chu tai phan rong nhat cua lop
+                (setq yMid (* 0.5 (+ yBot yTop)))
+                (setq tx (PL:FindWidestMidX ms plObj (- minX 10.0) (+ maxX 10.0) yMid))
+                (if tx
+                  (setq ty yMid)
+                  (progn
+                    (setq cent (vlax-safearray->list (vlax-variant-value (vla-get-Centroid layerReg))))
+                    (setq tx (car cent) ty (cadr cent))
+                  )
+                )
+
+                ;; Mau sac xen ke (K98: 1/30, K95/Thuong: 8/9 hoac 3/4)
+                (if (= kLbl "K98")
+                  (setq colorH (if (= (rem idx 2) 1) 1 30) colorB 1)
+                  (setq colorH (if (= (rem idx 2) 1) 8 9)  colorB 3)
+                )
+
+                ;; Tao Boundary Polyline va/hoac Hatch
+                (if (or drawBnd drawHatch)
+                  (progn
+                    (setq curves (PL:ExplodeToCurves layerReg))
+                    (setq pls (PL:JoinCurvesToPolylines curves lyrBnd colorB))
+                    (if drawHatch
+                      (PL:HatchPolylines ms pls lyrHatch patName patScl colorH)
+                    )
+                    (if (not drawBnd)
+                      (foreach p pls (vl-catch-all-apply 'vla-Delete (list p)))
+                    )
+                  )
+                  (vla-Delete layerReg)
+                )
+
+                ;; Ghi chu ten lop & dien tich
+                (if (/= lblFmt 3)
+                  (progn
+                    (setq lblStr
+                      (cond
+                        ((= lblFmt 0) (strcat prefix idxStr " - S=" (rtos areaM2 2 prec) "m2"))
+                        ((= lblFmt 1) (strcat prefix idxStr))
+                        ((= lblFmt 2) (strcat prefix idxStr (if (/= kLbl "") (strcat " [" kLbl "]") "") " S=" (rtos areaM2 2 prec)))
+                        (T "")
+                      )
+                    )
+                    (setq txtObj (vla-AddText ms lblStr (vlax-3d-point (list tx ty 0.0)) txtH))
+                    (vla-put-Layer txtObj lyrText)
+                    (vla-put-Alignment txtObj acAlignmentMiddleCenter)
+                    (vla-put-TextAlignmentPoint txtObj (vlax-3d-point (list tx ty 0.0)))
+                  )
+                )
+
+                ;; Luu ket qua vao danh sach thong ke
+                (foreach si sideRows
+                  (setq results
+                    (append results
+                      (list
+                        (list
+                          regionLbl
+                          (strcat prefix idxStr)
+                          (if (= kLbl "") "-" kLbl)
+                          (/ yBot unitScale)
+                          (/ yTop unitScale)
+                          (/ (- yTop yBot) unitScale)
+                          (nth 0 si)
+                          nil
+                          (nth 1 si)
+                          (nth 2 si)
+                          (nth 3 si)
+                          (nth 4 si)
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+              (if (and layerReg (not (vlax-erased-p layerReg)))
+                (vl-catch-all-apply 'vla-Delete (list layerReg))
+              )
+            )
+          )
+          (vla-Delete baseReg)
+          results
+        )
+      )
+    )
+  )
+)
+
+;;; ----------------------------------------------------------------------------
+;;; 7. CHEN BANG THONG KE CAD & XUAT FILE CSV
+;;; ----------------------------------------------------------------------------
+(defun PL:FmtKm (km / k m s)
+  (setq k (fix (/ km 1000.0)) m (- km (* k 1000.0)) s (rtos m 2 2))
+  (while (< (strlen s) 6) (setq s (strcat "0" s)))
+  (strcat (itoa k) "+" s)
+)
+
+(defun PL:RowKm (row)
+  (if (and (nth 7 row) (numberp (nth 7 row))) (PL:FmtKm (nth 7 row)) "")
+)
+
+(defun PL:InsertCADTable (doc ms pt allRows prec txtH / lyrTbl nRows nCols rowH colW tbl r row sumArea stt hdr wid c cells)
+  (setq lyrTbl (PL:EnsureLayer doc "PL_BANG_THONG_KE" 7))
+  (setq nRows (+ (length allRows) 3)) ; Title + Header + Data + Total
+  (setq hdr (list "STT" "Km" "B\U+00EAn" "T\U+00EAn l\U+1EDBp" "\U+0110\U+1ED9 ch\U+1EB7t"
+                  "Chi\U+1EC1u d\U+00E0y (m)"
+                  "B\U+1EC1 r\U+1ED9ng (m)" "C\U+00E1ch tim g\U+1EA7n (m)" "C\U+00E1ch tim xa (m)"
+                  "Di\U+1EC7n t\U+00EDch (m\U+00B2)"))
+  (setq wid (list 6.0 12.0 7.0 14.0 9.0 13.0 13.0 15.0 15.0 15.0))
+  (setq nCols (length hdr))
+  (setq rowH (* txtH 2.2))
+  (setq colW (* txtH 12.0))
+
+  (setq tbl (vl-catch-all-apply 'vla-AddTable
+              (list ms (vlax-3d-point pt) nRows nCols rowH colW)))
+  (if (vl-catch-all-error-p tbl)
+    (prompt "\n[L\U+1ED7i] Kh\U+00F4ng th\U+1EC3 t\U+1EA1o AutoCAD Table tr\U+00EAn phi\U+00EAn b\U+1EA3n CAD n\U+00E0y.")
+    (progn
+      (vla-put-Layer tbl lyrTbl)
+      (vla-put-RegenerateTableSuppressed tbl :vlax-true)
+      (setq c 0)
+      (foreach w wid (vla-SetColumnWidth tbl c (* txtH w)) (setq c (1+ c)))
+
+      (vla-SetText tbl 0 0 "B\U+1EA2NG TH\U+1ED0NG K\U+00CA PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP")
+      (vla-SetCellTextHeight tbl 0 0 (* txtH 1.25))
+
+      (setq c 0)
+      (foreach h hdr
+        (vla-SetText tbl 1 c h)
+        (vla-SetCellTextHeight tbl 1 c txtH)
+        (vla-SetCellAlignment tbl 1 c acMiddleCenter)
+        (setq c (1+ c))
+      )
+
+      (setq r 2 stt 1 sumArea 0.0)
+      (foreach row allRows
+        (vla-SetText tbl r 0 (itoa stt))
+        (vla-SetCellTextHeight tbl r 0 txtH)
+        (vla-SetCellAlignment tbl r 0 acMiddleCenter)
+        (setq c 1)
+        (foreach s (PL:RowCells row prec)
+          (vla-SetText tbl r c s)
+          (vla-SetCellTextHeight tbl r c txtH)
+          (vla-SetCellAlignment tbl r c acMiddleCenter)
+          (setq c (1+ c))
+        )
+        (setq sumArea (+ sumArea (nth 6 row)))
+        (setq stt (1+ stt))
+        (setq r (1+ r))
+      )
+
+      (vla-MergeCells tbl r r 0 (- nCols 2))
+      (vla-SetText tbl r 0 "T\U+1ED4NG C\U+1ED8NG DI\U+1EC6N T\U+00CDCH")
+      (vla-SetText tbl r (1- nCols) (rtos sumArea 2 prec))
+      (vla-SetCellTextHeight tbl r 0 txtH)
+      (vla-SetCellTextHeight tbl r (1- nCols) txtH)
+      (vla-SetCellAlignment tbl r 0 acMiddleCenter)
+      (vla-SetCellAlignment tbl r (1- nCols) acMiddleCenter)
+
+      (vla-put-RegenerateTableSuppressed tbl :vlax-false)
+      (vla-Update tbl)
+    )
+  )
+)
+
+(defun PL:WriteUtf8 (path lines / st ok)
+  ;; Ghi UTF-8 co BOM (Excel doc dung tieng Viet). Tra ve T neu thanh cong.
+  (setq st (vl-catch-all-apply 'vlax-create-object '("ADODB.Stream")))
+  (if (vl-catch-all-error-p st)
+    nil
+    (progn
+      (setq ok
+        (vl-catch-all-apply
+          '(lambda ()
+             (vlax-put-property st 'Type 2)
+             (vlax-put-property st 'Charset "utf-8")
+             (vlax-invoke-method st 'Open)
+             (foreach ln lines (vlax-invoke-method st 'WriteText (strcat ln "\r\n")))
+             (vlax-invoke-method st 'SaveToFile path 2)
+             (vlax-invoke-method st 'Close)
+             T)))
+      (vl-catch-all-apply 'vlax-release-object (list st))
+      (if (vl-catch-all-error-p ok) nil ok)
+    )
+  )
+)
+
+(defun PL:JoinComma (l / s)
+  (setq s (car l))
+  (foreach x (cdr l) (setq s (strcat s "," x)))
+  s
+)
+
+(defun PL:ExportCSV (allRows prec / defName csvPath f row sumArea stt lines)
+  (setq defName (strcat (getvar "DWGPREFIX") "ThongKe_PhanLop.csv"))
+  (setq csvPath (getfiled "L\U+01B0u file th\U+1ED1ng k\U+00EA CSV (Excel)" defName "csv" 1))
+  (if csvPath
+    (progn
+      (setq lines (list "sep=," "STT,Km,B\U+00EAn,T\U+00EAn l\U+1EDBp,\U+0110\U+1ED9 ch\U+1EB7t,Chi\U+1EC1u d\U+00E0y (m),B\U+1EC1 r\U+1ED9ng (m),C\U+00E1ch tim g\U+1EA7n (m),C\U+00E1ch tim xa (m),Di\U+1EC7n t\U+00EDch (m2)"))
+      (setq stt 1 sumArea 0.0)
+      (foreach row allRows
+        (setq lines
+          (append lines
+            (list (strcat (itoa stt) "," (PL:JoinComma (PL:RowCells row prec))))))
+        (setq sumArea (+ sumArea (nth 6 row)))
+        (setq stt (1+ stt))
+      )
+      (setq lines (append lines (list (strcat "T\U+1ED4NG C\U+1ED8NG,,,,,,,,," (rtos sumArea 2 prec)))))
+      (if (PL:WriteUtf8 csvPath lines)
+        (prompt (strcat "\n\U+0110\U+00E3 xu\U+1EA5t file CSV th\U+00E0nh c\U+00F4ng: " csvPath))
+        (if (setq f (open csvPath "w"))
+          (progn
+            (foreach ln lines (write-line ln f))
+            (close f)
+            (prompt (strcat "\n\U+0110\U+00E3 xu\U+1EA5t file CSV th\U+00E0nh c\U+00F4ng: " csvPath))
+          )
+          (alert "Kh\U+00F4ng th\U+1EC3 ghi file CSV (c\U+00F3 th\U+1EC3 file \U+0111ang m\U+1EDF trong Excel)!")
+        )
+      )
+    )
+  )
+)
+
+;;; ----------------------------------------------------------------------------
+;;; MCN TRONG HOP THOAI + TU DOC LY TRINH TU TEXT DA CHON
+;;; ----------------------------------------------------------------------------
+(defun PL:ProfileByIdx (i)
+  (if (and (>= i 1) (<= i (length PL:MCN-TABLE))) (nth (1- i) PL:MCN-TABLE) nil)
+)
+
+(defun PL:ApplyProfile (p)
+  (PL:SetCfg "mode_k" 1)
+  (PL:SetCfg "h_k95" (nth 4 p))
+  (PL:SetCfg "h_k98" 0.2)
+  (PL:SetCfg "total_k98" (nth 5 p))
+)
+
+;; Chon loai trong hop thoai -> dien san cac o thong so
+(defun PL:OnMcnTile (/ p)
+  (setq p (PL:ProfileByIdx (atoi (get_tile "mcn_type"))))
+  (if p
+    (progn
+      (set_tile "mode_k98_k95" "1")
+      (set_tile "mode_uniform" "0")
+      (mode_tile "total_k98" 0)
+      (mode_tile "h_k98" 0)
+      (set_tile "h_k95" (rtos (nth 4 p) 2 4))
+      (set_tile "total_k98" (rtos (nth 5 p) 2 4))
+      (set_tile "h_k98" "0.2")
+    )
+  )
+)
+
+;; Tim ly trinh dang "9+640", "Km10+53,47" trong chuoi -> met, hoac nil
+(defun PL:ExtractKm (s / pos st en a b r c)
+  (setq pos 0 r nil)
+  (if (or (wcmatch (strcase s) "*KM*") (wcmatch s "#*+#*"))
+    (while (and (not r) (setq pos (vl-string-search "+" s pos)))
+      (setq st pos)
+      (while (and (>= st 1) (wcmatch (substr s st 1) "#")) (setq st (1- st)))
+      (setq a (substr s (1+ st) (- pos st)))
+      (setq en (+ pos 2))
+      (while (and (<= en (strlen s))
+                  (progn (setq c (substr s en 1)) (or (wcmatch c "#") (= c ",") (= c "."))))
+        (setq en (1+ en))
+      )
+      (setq b (substr s (+ pos 2) (- en (+ pos 2))))
+      (if (and (> (strlen a) 0) (> (strlen b) 0) (wcmatch (substr b 1 1) "#"))
+        (setq r (+ (* 1000.0 (atof a)) (atof (vl-string-translate "," "." b))))
+      )
+      (setq pos (1+ pos))
+    )
+  )
+  r
+)
+
+(defun PL:FilterSS (ss types / res i e)
+  (if ss
+    (progn
+      (setq res (ssadd) i 0)
+      (while (< i (sslength ss))
+        (setq e (ssname ss i))
+        (if (member (cdr (assoc 0 (entget e))) types) (ssadd e res))
+        (setq i (1+ i))
+      )
+      (if (> (sslength res) 0) res nil)
+    )
+    nil
+  )
+)
+
+;; Ap dung MCN theo o chon trong hop thoai (hoac tu doc Km trong text da chon)
+(defun PL:McnFromSel (ss / idx p i e s km kms pf)
+  (setq *PL:SAND* nil *PL:SANDY* nil)
+  (setq idx (PL:GetCfg "mcn_type"))
+  (cond
+    ((and (= idx 0) ss)
+      (setq i 0)
+      (while (< i (sslength ss))
+        (setq e (entget (ssname ss i)))
+        (if (member (cdr (assoc 0 e)) '("TEXT" "MTEXT"))
+          (if (setq km (PL:ExtractKm (cdr (assoc 1 e))))
+            (setq kms (cons km kms))
+          )
+        )
+        (setq i (1+ i))
+      )
+      (if kms
+        (progn
+          (setq kms (reverse kms))
+          (setq p (PL:FindMCN (car kms)))
+          (foreach km kms
+            (if (not (equal (PL:FindMCN km) p))
+              (setq pf T)
+            )
+          )
+          (if p
+            (progn
+              (PL:ApplyProfile p)
+              (prompt (strcat "\n[MCN] \U+0110\U+1ECDc \U+0111\U+01B0\U+1EE3c Km " (rtos (car kms) 2 2) " m -> " (nth 1 p)))
+              (if pf (prompt "\n[C\U+1EA3nh b\U+00E1o] V\U+00F9ng ch\U+1ECDn ch\U+1EE9a nhi\U+1EC1u lo\U+1EA1i MCN, \U+0111ang d\U+00F9ng lo\U+1EA1i c\U+1EE7a Km \U+0111\U+1EA7u ti\U+00EAn. N\U+00EAn qu\U+00E9t t\U+1EEBng nh\U+00F3m c\U+00F9ng lo\U+1EA1i."))
+              (if (/= (nth 7 p) "") (prompt (strcat "\n[L\U+01B0u \U+00FD] " (nth 7 p))))
+            )
+            (prompt (strcat "\n[MCN] Km " (rtos (car kms) 2 2) " m ch\U+01B0a thu\U+1ED9c lo\U+1EA1i MCN n\U+00E0o, d\U+00F9ng th\U+00F4ng s\U+1ED1 trong h\U+1ED9p tho\U+1EA1i."))
+          )
+        )
+        (prompt "\n[MCN] Kh\U+00F4ng th\U+1EA5y text l\U+00FD tr\U+00EDnh (Km) trong v\U+00F9ng ch\U+1ECDn, d\U+00F9ng th\U+00F4ng s\U+1ED1 trong h\U+1ED9p tho\U+1EA1i.")
+      )
+    )
+    ((setq p (PL:ProfileByIdx idx))
+      (prompt (strcat "\n[MCN] \U+00C1p d\U+1EE5ng: " (nth 1 p)))
+    )
+  )
+  (if p (setq *PL:SAND* (nth 6 p)))
+  (princ)
+)
+
+;;; Doc bien hatch truc tiep tu DXF (khong dung lenh AutoCAD) -> polyline kin tam (ename) hoac nil
+(defun PL:Dist2d (a b) (distance (list (car a) (cadr a)) (list (car b) (cadr b))))
+
+(defun PL:PolyArea (pts / s n i p q)
+  (setq s 0.0 n (length pts) i 0)
+  (while (< i n)
+    (setq p (nth i pts) q (nth (rem (1+ i) n) pts))
+    (setq s (+ s (- (* (car p) (cadr q)) (* (car q) (cadr p)))))
+    (setq i (1+ i))
+  )
+  (abs (/ s 2.0))
+)
+
+(defun PL:LoopPts (flag items / pts it groups g edges ty c r a1 a2 ccw k n e)
+  (cond
+    ((/= 0 (logand flag 2))
+      (foreach it items
+        (if (= (car it) 10) (setq pts (append pts (list (list (cadr it) (caddr it))))))
+      )
+    )
+    (T
+      ;; tach thanh cac nhom theo ma 72 (kieu canh)
+      (foreach it items
+        (cond
+          ((= (car it) 72) (if g (setq groups (cons (reverse g) groups))) (setq g (list it)))
+          ((= (car it) 93) nil)
+          (g (setq g (cons it g)))
+        )
+      )
+      (if g (setq groups (cons (reverse g) groups)))
+      (setq groups (reverse groups))
+      (foreach g groups
+        (setq ty (cdr (assoc 72 g)))
+        (setq e nil)
+        (cond
+          ((= ty 1)
+            (setq e (list (cdr (assoc 10 g)) (cdr (assoc 11 g))))
+          )
+          ((= ty 2)
+            (setq c (cdr (assoc 10 g)) r (cdr (assoc 40 g))
+                  a1 (* (cdr (assoc 50 g)) (/ pi 180.0)) a2 (* (cdr (assoc 51 g)) (/ pi 180.0))
+                  ccw (cdr (assoc 73 g)))
+            (if (= ccw 0)
+              (if (> a2 a1) (setq a2 (- a2 (* 2 pi))))
+              (if (< a2 a1) (setq a2 (+ a2 (* 2 pi))))
+            )
+            (setq k 0 n 12)
+            (while (<= k n)
+              (setq e (append e (list (list (+ (car c) (* r (cos (+ a1 (* (- a2 a1) (/ k (float n))))))) (+ (cadr c) (* r (sin (+ a1 (* (- a2 a1) (/ k (float n)))))))))))
+              (setq k (1+ k))
+            )
+          )
+          ((= ty 3) (setq e (list (cdr (assoc 10 g)) (cdr (assoc 11 g)))))
+        )
+        (if e
+          (progn
+            (setq e (mapcar '(lambda (q) (list (car q) (cadr q))) e))
+            (cond
+              ((null pts) (setq pts e))
+              ((<= (PL:Dist2d (last pts) (car e)) (PL:Dist2d (last pts) (last e)))
+                (setq pts (append pts (if (< (PL:Dist2d (last pts) (car e)) 1e-6) (cdr e) e))))
+              (T (setq e (reverse e))
+                 (setq pts (append pts (if (< (PL:Dist2d (last pts) (car e)) 1e-6) (cdr e) e))))
+            )
+          )
+        )
+      )
+    )
+  )
+  pts
+)
+
+(defun PL:HatchToPline (ent / d it loops cur best bestA pts ar)
+  (setq d (entget ent))
+  (foreach it d
+    (cond
+      ((= (car it) 92) (if cur (setq loops (cons cur loops))) (setq cur (list (cdr it))))
+      ((and cur (= (car it) 97)) (setq loops (cons cur loops)) (setq cur nil))
+      ((and cur (member (car it) '(72 73 93 10 11 40 50 51)))
+        (setq cur (append cur (list it))))
+    )
+  )
+  (if cur (setq loops (cons cur loops)))
+  (setq bestA -1.0)
+  (foreach cur loops
+    (setq pts (PL:LoopPts (car cur) (cdr cur)))
+    (if (and pts (>= (length pts) 3))
+      (progn
+        (setq ar (PL:PolyArea pts))
+        (if (> ar bestA) (setq bestA ar best pts))
+      )
+    )
+  )
+  (if best
+    (entmakex
+      (append
+        (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(100 . "AcDbPolyline")
+              (cons 90 (length best)) '(70 . 1))
+        (mapcar '(lambda (q) (list 10 (car q) (cadr q))) best)
+      )
+    )
+    nil
+  )
+)
+
+;;; Xu ly danh sach hatch: tao polyline bien roi phan lop. Tra (rows temps regIdx)
+(defun PL:ProcessHatchSS (doc ms ss regIdx / i ent pe res rows temps n)
+  (setq i 0 n (sslength ss))
+  (while (< i n)
+    (setq ent (ssname ss i))
+    (prompt (strcat "\n  Hatch " (itoa (1+ i)) "/" (itoa n) " ..."))
+    (setq pe (PL:HatchToPline ent))
+    (if pe
+      (progn
+        (setq temps (cons pe temps))
+        (setq regIdx (1+ regIdx))
+        (setq res (PL:ProcessPolyline doc ms pe regIdx))
+        (if res (setq rows (append rows res)))
+      )
+      (prompt "\n[C\U+1EA3nh b\U+00E1o] Kh\U+00F4ng \U+0111\U+1ECDc \U+0111\U+01B0\U+1EE3c bi\U+00EAn Hatch n\U+00E0y, b\U+1ECF qua.")
+    )
+    (setq i (1+ i))
+  )
+  (list rows temps regIdx)
+)
+
+;;; Tim cac hatch co dien tich khop dong "S. Dap dat Cx" trong bang dien tich cua mat cat
+(defun PL:FillHatches (ss / i e d typ lbl vals txts r lx ly best bx res h ar ok)
+  (if ss
+    (progn
+      ;; gom toan bo text: (x y chuoi)
+      (setq i 0)
+      (while (< i (sslength ss))
+        (setq e (ssname ss i) d (entget e) typ (cdr (assoc 0 d)))
+        (if (member typ '("TEXT" "MTEXT"))
+          (setq txts (cons (list (cadr (assoc 10 d)) (caddr (assoc 10 d)) (cdr (assoc 1 d))) txts))
+        )
+        (setq i (1+ i))
+      )
+      ;; moi nhan "S. Dap dat C?" -> gia tri o cung hang, ben phai, gan nhat va la so
+      (foreach lbl txts
+        (if (wcmatch (strcase (caddr lbl)) "S. *P *T C#")
+          (progn
+            (setq best nil bx 1e9)
+            (foreach r txts
+              (if (and (< (abs (- (cadr r) (cadr lbl))) 0.001)
+                       (> (car r) (car lbl))
+                       (< (- (car r) (car lbl)) bx)
+                       (wcmatch (caddr r) "#*.##,#.##")
+                       (< (atof (caddr r)) 1e6))
+                (setq best r bx (- (car r) (car lbl)))
+              )
+            )
+            (if (and best (> (atof (caddr best)) 0.005))
+              (setq vals (cons (atof (caddr best)) vals))
+            )
+          )
+        )
+      )
+      (if vals
+        (progn
+          (setq res (ssadd) i 0)
+          (while (< i (sslength ss))
+            (setq e (ssname ss i))
+            (if (= (cdr (assoc 0 (entget e))) "HATCH")
+              (progn
+                (setq ar (vl-catch-all-apply 'vla-get-Area (list (vlax-ename->vla-object e))))
+                (if (and (numberp ar)
+                         (vl-some '(lambda (v) (< (abs (- v ar)) 0.006)) vals))
+                  (ssadd e res)
+                )
+              )
+            )
+            (setq i (1+ i))
+          )
+          (if (> (sslength res) 0) res nil)
+        )
+        nil
+      )
+    )
+    nil
+  )
+)
+
+;;; ----------------------------------------------------------------------------
+;;; NHIEU MAT CAT: moi mat cat co text "Km: 8+027.95" rieng -> loai MCN rieng
+;;; ----------------------------------------------------------------------------
+(defun PL:Sections (ss / i e d km res dup r)
+  (setq i 0)
+  (while (and ss (< i (sslength ss)))
+    (setq e (ssname ss i) d (entget e))
+    (if (member (cdr (assoc 0 d)) '("TEXT" "MTEXT"))
+      (if (and (wcmatch (strcase (cdr (assoc 1 d))) "*KM*")
+               (setq km (PL:ExtractKm (cdr (assoc 1 d)))))
+        (progn
+          (setq dup nil)
+          (foreach r res
+            (if (and (equal (car r) km 1e-3)
+                     (< (abs (- (cadr r) (cadr (assoc 10 d)))) 1.0)
+                     (< (abs (- (caddr r) (caddr (assoc 10 d)))) 1.0))
+              (setq dup T)
+            )
+          )
+          (if (not dup)
+            (setq res (cons (list km (cadr (assoc 10 d)) (caddr (assoc 10 d))) res))
+          )
+        )
+      )
+    )
+    (setq i (1+ i))
+  )
+  (reverse res)
+)
+
+(defun PL:SecIndex (x y secs / k best bd d s)
+  (setq k 0 best nil bd 1e99)
+  (foreach s secs
+    (if (< (abs (- x (cadr s))) 42.0)
+      (progn
+        (setq d (abs (- y (- (caddr s) 3.5))))
+        (if (< d bd) (setq bd d best k))
+      )
+    )
+    (setq k (1+ k))
+  )
+  best
+)
+
+(defun PL:HatchCenter (e / obj mn mx r)
+  (setq obj (vlax-ename->vla-object e))
+  (setq r (vl-catch-all-apply 'vla-GetBoundingBox (list obj 'mn 'mx)))
+  (if (vl-catch-all-error-p r)
+    nil
+    (progn
+      (setq mn (vlax-safearray->list mn) mx (vlax-safearray->list mx))
+      (list (/ (+ (car mn) (car mx)) 2.0) (/ (+ (cadr mn) (cadr mx)) 2.0))
+    )
+  )
+)
+
+;; Chia cac text/hatch cua vung chon theo tung mat cat (moi mat cat 1 tap chon)
+(defun PL:SplitBySection (ss secs / subs i e d typ pt idx s)
+  (foreach s secs (setq subs (cons (ssadd) subs)))
+  (setq subs (reverse subs) i 0)
+  (while (< i (sslength ss))
+    (setq e (ssname ss i) d (entget e) typ (cdr (assoc 0 d)) pt nil)
+    (cond
+      ((member typ '("TEXT" "MTEXT")) (setq pt (cdr (assoc 10 d))))
+      ((= typ "HATCH") (setq pt (PL:HatchCenter e)))
+    )
+    (if (and pt (setq idx (PL:SecIndex (car pt) (cadr pt) secs)))
+      (ssadd e (nth idx subs))
+    )
+    (setq i (1+ i))
+  )
+  subs
+)
+
+;; Phan lop tung mat cat theo Km rieng. Tra (rows temps regIdx) hoac nil neu khong co text Km
+(defun PL:RunSections (doc ms ss regIdx / secs subs k hs p rows temps hr saved0 sec)
+  (setq secs (PL:Sections ss))
+  (if secs
+    (progn
+      (setq saved0 *PL:CFG* subs (PL:SplitBySection ss secs) k 0)
+      (prompt (strcat "\n[MCN] T\U+00ECm th\U+1EA5y " (itoa (length secs)) " m\U+1EB7t c\U+1EAFt (m\U+1ED7i c\U+1ECDc m\U+1ED9t Km)."))
+      (foreach sec secs
+        (setq *PL:CFG* saved0 *PL:SAND* nil *PL:SANDY* nil)
+        (setq hs (PL:FillHatches (nth k subs)))
+        (setq p (PL:FindMCN (car sec)))
+        (prompt (strcat "\n== Km " (rtos (car sec) 2 2) " m: "
+                        (if p (nth 1 p) "ch\U+01B0a thu\U+1ED9c lo\U+1EA1i MCN, d\U+00F9ng th\U+00F4ng s\U+1ED1 h\U+1ED9p tho\U+1EA1i")
+                        (if hs (strcat " - " (itoa (sslength hs)) " v\U+00F9ng \U+0111\U+1EAFp") " - kh\U+00F4ng th\U+1EA5y v\U+00F9ng \U+0111\U+1EAFp")))
+        (if hs
+          (progn
+            (if p (progn (PL:ApplyProfile p) (setq *PL:SAND* (nth 6 p))))
+            (setq *PL:CX* (cadr sec))
+            (setq hr (PL:ProcessHatchSS doc ms hs regIdx))
+            (setq *PL:CX* nil)
+            (setq rows (append rows (mapcar (quote (lambda (rw) (PL:RowWithKm rw (car sec)))) (car hr))) temps (append (cadr hr) temps) regIdx (caddr hr))
+          )
+        )
+        (setq k (1+ k))
+      )
+      (setq *PL:CFG* saved0 *PL:SAND* nil *PL:SANDY* nil)
+      (list rows temps regIdx)
+    )
+    nil
+  )
+)
+
+;;; ----------------------------------------------------------------------------
+;;; 8. HAM THUC THI CHINH & CAC LENH TAT
+;;; ----------------------------------------------------------------------------
+(defun PL:RunCore (/ sr hs hr doc ms ss i ent allRows res pt insPt sumArea prec txtH tempPlines regIdx last0 e *error*)
+  (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)))
+  (setq ms  (vla-get-ModelSpace doc))
+  (setq regIdx 0)
+  (setq *PL:CX* nil)
+
+  (defun *error* (msg)
+    (if (and msg (not (wcmatch (strcase msg) "*BREAK*,*CANCEL*,*EXIT*")))
+      (prompt (strcat "\n[PhanLop Error]: " msg))
+    )
+    (foreach e tempPlines
+      (if (and e (entget e)) (entdel e))
+    )
+    (setq tempPlines nil)
+    (PL:EndSys doc)
+    (princ)
+  )
+
+  (PL:BeginSys doc)
+
+  (cond
+   ((= (PL:GetCfg "sel_mode") 2)
+    ;; Chon Hatch: sinh Polyline bien tu hatch (khong quet ban ve lon nhu -BOUNDARY)
+    (prompt "\nCh\U+1ECDn c\U+00E1c Hatch (v\U+00F9ng \U+0111\U+1EAFp \U+0111\U+1EA5t) c\U+1EA7n ph\U+00E2n l\U+1EDBp: ")
+    (setq ss (ssget '((0 . "HATCH,TEXT,MTEXT"))))
+    (PL:McnFromSel ss)
+    (setq ss (PL:FilterSS ss '("HATCH")))
+    (if ss
+      (progn
+        (setq hr (PL:ProcessHatchSS doc ms ss regIdx))
+        (setq allRows (append allRows (car hr)) tempPlines (append (cadr hr) tempPlines) regIdx (caddr hr))
+      )
+    )
+   )
+   ((= (PL:GetCfg "sel_mode") 0)
+    (progn
+      (prompt "\nCh\U+1ECDn c\U+00E1c Polyline k\U+00EDn / Hatch v\U+00F9ng \U+0111\U+1EAFp (qu\U+00E9t k\U+00E8m text Km v\U+00E0 b\U+1EA3ng di\U+1EC7n t\U+00EDch): ")
+      (setq ss (ssget '((0 . "LWPOLYLINE,POLYLINE,HATCH,TEXT,MTEXT"))))
+      (setq sr (if (= (PL:GetCfg "mcn_type") 0) (PL:RunSections doc ms ss regIdx) nil))
+      (if sr
+        (setq allRows (append allRows (car sr)) tempPlines (append (cadr sr) tempPlines) regIdx (caddr sr)
+              hs nil ss nil)
+        (progn
+          (PL:McnFromSel ss)
+          (setq hs (PL:FillHatches ss))
+        )
+      )
+      (if hs
+        (progn
+          (prompt (strcat "\n[MCN] T\U+00ECm th\U+1EA5y " (itoa (sslength hs)) " v\U+00F9ng \U+0111\U+1EAFp (hatch) kh\U+1EDBp v\U+1EDBi b\U+1EA3ng di\U+1EC7n t\U+00EDch \U+0027S. \U+0110\U+1EAFp \U+0111\U+1EA5t\U+0027."))
+          (setq hr (PL:ProcessHatchSS doc ms hs regIdx))
+          (setq allRows (append allRows (car hr)) tempPlines (append (cadr hr) tempPlines) regIdx (caddr hr))
+        )
+        (progn
+          (setq ss (PL:FilterSS ss '("LWPOLYLINE" "POLYLINE")))
+          (if ss
+            (progn
+              (setq i 0)
+              (while (< i (sslength ss))
+                (setq ent (ssname ss i))
+                (setq regIdx (1+ regIdx))
+                (setq res (PL:ProcessPolyline doc ms ent regIdx))
+                (if res (setq allRows (append allRows res)))
+                (setq i (1+ i))
+              )
+            )
+          )
+        )
+      )
+    )
+   )
+   (T
+    (progn
+      (PL:McnFromSel nil)
+      ;; Che do Pick diem tao Boundary (tat Island detection de tranh lay bien lo)
+      (while (setq pt (getpoint "\nPick \U+0111i\U+1EC3m b\U+00EAn trong v\U+00F9ng k\U+00EDn (Enter \U+0111\U+1EC3 k\U+1EBFt th\U+00FAc): "))
+        (setq ent (entlast))
+        (command "._-BOUNDARY" "_A" "_I" "_N" "" "_O" "_P" "" pt "") ; "" = chap nhan ray casting mac dinh (AutoCAD moi)
+        (if (and (entlast) (not (equal ent (entlast))))
+          (progn
+            (setq tempPlines (cons (entlast) tempPlines))
+            (setq regIdx (1+ regIdx))
+            (setq res (PL:ProcessPolyline doc ms (entlast) regIdx))
+            (if res (setq allRows (append allRows res)))
+          )
+          (prompt "\nKh\U+00F4ng t\U+00ECm th\U+1EA5y v\U+00F9ng k\U+00EDn t\U+1EA1i \U+0111i\U+1EC3m \U+0111\U+00E3 ch\U+1ECDn!")
+        )
+      )
+    )
+   )
+  )
+
+  ;; Xoa polyline Boundary tam sinh ra o che do Pick diem
+  (foreach e tempPlines
+    (if (and e (entget e)) (entdel e))
+  )
+  (setq tempPlines nil)
+
+  (if allRows
+    (progn
+      (setq prec (PL:GetCfg "prec"))
+      (setq txtH (PL:GetCfg "txt_h"))
+      (setq sumArea 0.0)
+      (foreach r allRows (setq sumArea (+ sumArea (nth 6 r))))
+      (prompt (strcat "\n==> Ho\U+00E0n th\U+00E0nh! T\U+1ED5ng s\U+1ED1 l\U+1EDBp: " (itoa (length allRows))
+                      " | T\U+1ED5ng di\U+1EC7n t\U+00EDch: " (rtos sumArea 2 prec) " m\U+00B2."))
+
+      (if (= (PL:GetCfg "out_table") 1)
+        (progn
+          ;; Khoi phuc OSMODE de nguoi dung bat diem khi dat bang
+          (if *PL:OLD_OSMODE* (setvar "OSMODE" *PL:OLD_OSMODE*))
+          (setq insPt (getpoint "\nCh\U+1ECDn \U+0111i\U+1EC3m \U+0111\U+1EB7t b\U+1EA3ng th\U+1ED1ng k\U+00EA (Enter \U+0111\U+1EC3 b\U+1ECF qua): "))
+          (setvar "OSMODE" 0)
+          (if insPt (PL:InsertCADTable doc ms insPt allRows prec txtH))
+        )
+      )
+
+      (if (= (PL:GetCfg "out_csv") 1)
+        (PL:ExportCSV allRows prec)
+      )
+    )
+    (prompt "\nKh\U+00F4ng c\U+00F3 d\U+1EEF li\U+1EC7u n\U+00E0o \U+0111\U+01B0\U+1EE3c ph\U+00E2n l\U+1EDBp.")
+  )
+
+  (PL:EndSys doc)
+  (princ)
+)
+
+;;; ----------------------------------------------------------------------------
+;;; 8. MCN DIEN HINH THEO LY TRINH (lenh PLMCN)
+;;;    Nguon: MCN_DienHinh.md. Khoang ly trinh tinh bang met (Km5+173.31 = 5173.31).
+;;;    Muc (ma ten uu-tien khoang h-lop tong-K98 co-cat ghi-chu)
+;;;    Uu tien cao hon thang khi hai khoang chong nhau (Sieu cao > loai thuong).
+;;; ----------------------------------------------------------------------------
+(setq *PL:SAND* nil *PL:SANDY* nil)
+
+(setq PL:MCN-TABLE
+  '(
+    ("1"   "Lo\U+1EA1i 1 (Hbv<=15cm)"            1 ((5173.31 7160.0) (7400.0 9640.0)) 0.2 0.2 nil "")
+    ("2"   "Lo\U+1EA1i 2 (Hbv=15~65cm, \U+0111\U+1EA7u c\U+1EA7u)" 1 ((7160.0 7200.0) (7340.0 7400.0))   0.2 0.2 nil "")
+    ("3"   "Lo\U+1EA1i 3 (n\U+1EC1n \U+0111\U+1EA5t y\U+1EBFu, c\U+00E1t K90)"  1 ((7214.06 7255.06))                 0.2 0.2 T   "")
+    ("4"   "Lo\U+1EA1i 4 (Hbv>65cm, \U+0111\U+1EA7u c\U+1EA7u)"     1 ((7200.0 7214.06) (7280.76 7340.0)) 0.2 0.2 nil "")
+    ("5"   "Lo\U+1EA1i 5 (Hbv tr\U+00E1i>65, ph\U+1EA3i<=65)" 1 ((9640.0 10099.48))                 0.2 0.2 nil "")
+    ("SC1" "Si\U+00EAu cao lo\U+1EA1i 1"                2 ((7782.40 7920.63) (8621.33 8789.72)) 0.2 0.2 nil "")
+    ("SC2" "Si\U+00EAu cao lo\U+1EA1i 2"                2 ((9775.93 10053.47))               0.2 0.2 nil "")
+  )
+)
+
+;; "7+255.06", "Km7+255,06", "7255.06" -> met
+(defun PL:ParseKm (s / p a)
+  (setq s (vl-string-translate "," "." (vl-string-trim " " s)))
+  (while (and (> (strlen s) 0) (not (wcmatch (substr s 1 1) "#,.")))
+    (setq s (substr s 2))
+  )
+  (if (setq p (vl-string-search "+" s))
+    (+ (* 1000.0 (atof (substr s 1 p))) (atof (substr s (+ p 2))))
+    (progn
+      (setq a (atof s))
+      (if (< a 100.0) (* 1000.0 a) a)
+    )
+  )
+)
+
+(defun PL:FindMCN (m / best p r)
+  (foreach p PL:MCN-TABLE
+    (foreach r (nth 3 p)
+      (if (and (>= m (- (car r) 1e-6)) (<= m (+ (cadr r) 1e-6))
+               (or (null best) (> (nth 2 p) (nth 2 best))))
+        (setq best p)
+      )
+    )
+  )
+  best
+)
+
+(defun C:PLMCN (/ s m p id)
+  (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
+  (setq s (getstring T "\nNh\U+1EADp l\U+00FD tr\U+00ECnh (vd 7+255.06) ho\U+1EB7c Enter \U+0111\U+1EC3 nh\U+1EADp m\U+00E3 lo\U+1EA1i: "))
+  (cond
+    ((/= s "")
+      (setq m (PL:ParseKm s))
+      (setq p (PL:FindMCN m))
+      (if (null p)
+        (prompt (strcat "\nL\U+00FD tr\U+00ECnh " (rtos m 2 2) " m ch\U+01B0a thu\U+1ED9c lo\U+1EA1i MCN n\U+00E0o (c\U+00F3 th\U+1EC3 l\U+00E0 c\U+1EA7u). Ki\U+1EC3m tra b\U+1EA3ng PL:MCN-TABLE."))
+      )
+    )
+    (T
+      (setq id (getstring "\nM\U+00E3 lo\U+1EA1i (1,2,3,4,5,SC1,SC2): "))
+      (setq p (assoc (strcase id) PL:MCN-TABLE))
+      (if (null p) (prompt "\nM\U+00E3 lo\U+1EA1i kh\U+00F4ng h\U+1EE3p l\U+1EC7."))
+    )
+  )
+  (if p
+    (progn
+      (prompt (strcat "\n==> \U+00C1p d\U+1EE5ng MCN: " (nth 1 p)))
+      (if (/= (nth 7 p) "") (prompt (strcat "\n[L\U+01B0u \U+00FD] " (nth 7 p))))
+      (PL:SetCfg "mode_k" 1)
+      (PL:SetCfg "h_k95" (nth 4 p))
+      (PL:SetCfg "h_k98" 0.2)
+      (PL:SetCfg "total_k98" (nth 5 p))
+      (PL:SetCfg "mcn_type" (1+ (vl-position p PL:MCN-TABLE)))
+      (prompt (strcat "\n    L\U+1EDBp \U+0111\U+1EAFp " (rtos (nth 4 p) 2 2) " m, K98 tr\U+00EAn c\U+00F9ng " (rtos (nth 5 p) 2 2) " m"
+                      (if *PL:SAND* ", ph\U+1EA7n d\U+01B0\U+1EDBi l\U+00E0 c\U+00E1t K90 (s\U+1EBD h\U+1ECFi cao \U+0111\U+1ED9 ranh gi\U+1EDBi c\U+00E1t)" "")))
+      (prompt "\n    V\U+00F9ng \U+0111\U+1EAFp ph\U+1EA3i k\U+1EBFt th\U+00FAc t\U+1EA1i \U+0111\U+00E1y l\U+1EDBp s\U+1ECFi \U+0111\U+1ECF (polyline BK-TN-TK).")
+      (if (PL:ShowDialog)
+        (PL:RunCore)
+        nil
+      )
+      (setq *PL:SAND* nil *PL:SANDY* nil)
+    )
+  )
+  (princ)
+)
+
+(defun C:PHANLOP ()
+  (if (PL:ShowDialog)
+    (PL:RunCore)
+  )
+  (princ)
+)
+
+(defun C:PLP () (C:PHANLOP))
+
+(defun C:PLQ ()
+  (prompt "\n[PLQ] Ch\U+1EA1y nhanh ph\U+00E2n l\U+1EDBp theo c\U+1EA5u h\U+00ECnh g\U+1EA7n nh\U+1EA5t...")
+  (PL:RunCore)
+  (princ)
+)
+
+(defun C:PLRELOAD (/ f)
+  ;; Nap lai PhanLop.lsp ngay trong phien (khong can khoi dong lai AutoCAD)
+  (setq f (cond ((findfile "PhanLop.lsp"))
+                ((findfile (strcat (getenv "APPDATA") "\\Autodesk\\ApplicationPlugins\\PhanLop.bundle\\Contents\\PhanLop.lsp")))))
+  (if f (load f) (prompt "\nKh\U+00F4ng t\U+00ECm th\U+1EA5y PhanLop.lsp"))
+  (princ)
+)
+
+(defun C:PLRESET ()
+  (setq *PL:CFG* (PL:DefaultConfig))
+  (PL:SaveConfigToEnv)
+  (prompt "\n\U+0110\U+00E3 kh\U+00F4i ph\U+1EE5c c\U+1EA5u h\U+00ECnh m\U+1EB7c \U+0111\U+1ECBnh cho Lisp Ph\U+00E2n L\U+1EDBp.")
+  (princ)
+)
+
+(prompt "\n==================================================================")
+(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.4.3")
+(prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET")
+(prompt "\n==================================================================")
+(princ)

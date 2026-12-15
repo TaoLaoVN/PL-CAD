@@ -1,0 +1,53 @@
+# Nhật ký thay đổi
+
+## 2.4.3
+- Bỏ cột **Đáy** và **Đỉnh** (đang hiện tọa độ Y bản vẽ, không phải cao độ) khỏi bảng CAD và CSV.
+
+## 2.4.2
+- Bỏ cột **Vùng** khỏi bảng CAD và CSV.
+
+## 2.4.1
+- Sửa lỗi "no function definition: NTHCDR" khi chạy phân lớp nhiều mặt cắt.
+
+## 2.4.0
+- Bảng thống kê tách **trái tuyến / phải tuyến** (tim cọc = vị trí text Km), mỗi bên một dòng riêng cho từng lớp.
+- Thêm cột **Bề rộng**, **Cách tim gần**, **Cách tim xa** (khoảng cách từ 2 đầu bề rộng đến tim cọc). Áp dụng cho bảng CAD và CSV.
+
+## 2.3.1
+- Bảng kết quả (bảng CAD và CSV) có thêm cột **Km** cho từng mặt cắt.
+
+## 2.3.0 (2026-12-15)
+- Quét nhiều mặt cắt cùng lúc: đọc text "Km" của từng mặt cắt, gán hatch và bảng diện tích cho đúng cọc, rồi áp dụng loại MCN riêng cho từng cọc (không còn dùng một Km cho tất cả).
+
+## 2.2.5 (2026-12-15)
+- Sửa lỗi lệnh PLRELOAD báo "bad argument type: stringp T".
+
+## 2.2.4 (2026-12-15)
+- Sửa lỗi treo khi phân lớp từ Hatch: đọc biên hatch trực tiếp, không dùng lệnh HATCHGENERATEBOUNDARY. Hiện tiến độ từng hatch.
+
+## 2.2.3 (2026-12-15)
+- Thêm lệnh **PLRELOAD**: nạp lại plugin ngay trong AutoCAD, không cần khởi động lại sau khi cập nhật.
+
+## 2.2.2 (2026-12-15)
+- Sửa lỗi không chạy được trên mặt cắt Civil 3D (đường mặt đất/thiết kế là polyline hở): chế độ chọn Polyline nay nhận cả Hatch + text bảng diện tích.
+- Tự tìm vùng đắp: đọc các dòng "S. Đắp đất Cx" trong bảng diện tích, chọn các hatch có diện tích khớp rồi phân lớp. Có thể quét cả mặt cắt (đường, hatch, text) mà không cần chọn riêng vùng đắp.
+
+## 2.2.1 (2026-12-15)
+- Hộp thoại có ô **MCN điển hình**: Tự động theo Km / Loại 1-5 / Siêu cao 1-2 / Thủ công. Chọn loại thì các ô chiều dày, K98 tự điền (vẫn sửa được).
+- Chế độ **Tự động**: khi quét chọn Polyline/Hatch, quét kèm các text ghi lý trình (Km) thì plugin tự đọc Km, tra loại MCN và áp dụng. Không thấy Km thì dùng thông số trong hộp thoại.
+- Vùng chọn chứa nhiều loại MCN: dùng loại của Km đầu tiên và cảnh báo, nên quét từng nhóm cùng loại.
+
+## 2.2.0 (2026-12-15)
+- Thêm lệnh **PLMCN**: chọn MCN điển hình theo lý trình hoặc mã loại (1, 2, 3, 4, 5, SC1, SC2), tự đặt lớp đắp 0,2 m, K98 20 cm trên cùng.
+- Loại 3 (nền đất yếu): lớp cát K90 từ đáy hố đào đến ranh giới cát/đất, phần trên theo loại 1.
+- Chưa tự cắt vùng đắp theo đáy sỏi đỏ và chưa tự đọc lý trình từ mặt cắt; lý trình Km7+255,06 → 7+280,76 chưa thuộc loại nào.
+
+## 2.1.0 (2026-12-15)
+- Thêm plugin AutoCAD dạng bundle: tự nạp LISP khi khởi động, tab Ribbon **Phân Lớp** (Phân lớp / Chạy nhanh / Khôi phục).
+- Thêm bản cài `PhanLop-Setup-2.1.0.exe` (Inno Setup, không cần admin).
+- Việt hóa có dấu: hộp thoại, DCL dự phòng, dòng nhắc lệnh, cảnh báo, hộp thoại lưu file.
+- Xuất CSV bằng UTF-8 có BOM để Excel hiển thị đúng tiếng Việt.
+- Cập nhật hướng dẫn, bổ sung mục giới hạn đã biết.
+
+## 2.0.0
+- Phiên bản LISP gốc: hộp thoại DCL, chia lớp K95/K98, hatch, bảng thống kê, xuất CSV.

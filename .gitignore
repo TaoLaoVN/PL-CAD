@@ -1,0 +1,5 @@
+scratch/
+release/
+dist/
+_t.out
+*.exe
