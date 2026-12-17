@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.0)
+# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.5.9)
 
 Bộ công cụ gồm:
 - `PhanLop.lsp`: Chương trình AutoLISP/Visual LISP chính (tích hợp sẵn cơ chế tự tạo DCL dự phòng nếu không tìm thấy file `.dcl`).
@@ -9,7 +9,7 @@ Bộ công cụ gồm:
 ## 1. Cài đặt
 
 **Cách khuyến nghị (bản cài):**
-1. Đóng AutoCAD, chạy `PhanLop-Setup-2.5.8.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
+1. Đóng AutoCAD, chạy `PhanLop-Setup-2.5.9.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
 2. Mở lại AutoCAD: tab **Phân Lớp** xuất hiện trên Ribbon, LISP tự nạp mỗi lần khởi động. Không cần `APPLOAD`, không cần nhớ lệnh.
 
 **Gỡ cài đặt:** Settings → Apps → *PhanLop* → Uninstall (hoặc xóa thư mục `%APPDATA%\Autodesk\ApplicationPlugins\PhanLop.bundle`).
@@ -50,10 +50,11 @@ Bộ công cụ gồm:
 - **Đơn vị vẽ**: Chọn đúng hệ đơn vị của bản vẽ (`Mét`, `Milimét`, hoặc `Centimét`) để Lisp quy đổi diện tích ra **m²** chính xác.
 - **Số lẻ**: Số chữ số thập phân hiển thị (ví dụ `2` -> `4.50 m2`).
 - **Kiểu ghi chú**: Hỗ trợ ghi `Tên lớp + Diện tích`, `Chỉ tên lớp`, `Tên + Độ chặt K + Diện tích`, hoặc `Không ghi chú`. Lisp tự động tìm đoạn rộng nhất của từng lớp để đặt chữ ở chính giữa, không bị nhảy ra ngoài nếu lớp bị tách đôi.
-- **Vẽ đường chia / Tạo Polyline lớp / Tô Hatch xen kẽ**:
-  - Tự động tách riêng các Layer: `PL_DUONG_CHIA`, `PL_BOUNDARY`, `PL_HATCH`, `PL_TEXT`, `PL_BANG_THONG_KE`.
+- **Vẽ đường chia**:
+  - Từ bản 2.5.8 công cụ chỉ kẻ đường chia lớp và ghi chú; các tùy chọn Tạo Polyline lớp / Tô Hatch bị khóa trong hộp thoại.
+  - Kết quả nằm trên các layer riêng: `PL_DUONG_CHIA`, `PL_TEXT`, `PL_BANG_THONG_KE`. **Mỗi lần chạy, công cụ xóa kết quả cũ trên các layer này (chỉ trong Model Space)** sau khi bạn chọn xong đối tượng; có thể hoàn tác bằng `U`.
   - Hỗ trợ các mẫu Hatch phổ biến (`ANSI31`, `ANSI37`, `SOLID`, `NET`) với màu xen kẽ (phân biệt khu vực K98 và K95); tỷ lệ Hatch tự động nhân theo đơn vị vẽ (`m`/`cm`/`mm`).
-- **Chèn bảng thống kê CAD**: Tạo `AutoCAD Table` chuẩn gồm các cột `STT | Vùng | Tên lớp | Độ chặt | Đáy (m) | Đỉnh (m) | Chiều dày (m) | Diện tích (m2)` và dòng **Tổng cộng**.
+- **Chèn bảng thống kê CAD**: Tạo `AutoCAD Table` chuẩn gồm các cột `STT | Km | Bên | Tên lớp | Độ chặt | Chiều dày (m) | Bề rộng (m) | Cách tim gần (m) | Cách tim xa (m) | Diện tích (m2)` và dòng **Tổng cộng**.
 - **Xuất file CSV/Excel**: Lưu bảng thống kê ra file `.csv` (có dòng `sep=,` ở đầu để Excel mở đúng cột theo mọi thiết lập vùng Windows).
 
 ### Lưu ý khi sử dụng
@@ -70,7 +71,10 @@ Dùng cho bản vẽ MCN lớn: chọn các Hatch đắp đất đã có, công 
 
 ## 4. Giới hạn đã biết
 
-- Chỉ phân lớp **theo phương ngang** (song song trục X, tăng theo trục Y của WCS) cho mặt cắt ngang vẽ trong mặt phẳng XY. Không hỗ trợ lớp nghiêng hoặc UCS xoay.
+- Mặt cắt vẽ trong mặt phẳng XY (WCS), không hỗ trợ UCS xoay. Từ bản 2.5.x các lớp chạy **song song với mặt trên của vùng đắp** (có thể nghiêng), cắt trong phạm vi các dim `PNT-*` của mặt cắt.
+- Các khoảng tìm dim/Km quanh text Km (±42 m ngang, 15 m dưới, 3 m trên) tính theo mét và nhân theo Đơn vị vẽ; cần bố cục khung bản vẽ giống bản vẽ mẫu.
+- Cung tròn (bulge) của LWPOLYLINE được coi là đoạn thẳng khi lấy đường bao trên.
+- Sau mỗi vùng, nếu tổng diện tích các lớp lệch quá 1% so với vùng đắp, công cụ in cảnh báo trên dòng lệnh.
 - Vùng chọn phải là Polyline **kín**, không tự cắt nhau (Polyline hở bị bỏ qua). Cung tròn / spline trong biên được xử lý qua Region nên có thể sai số nhỏ.
 - Diện tích quy đổi ra m² phụ thuộc cài đặt **Đơn vị vẽ** (mét / milimét / centimét); chọn sai đơn vị sẽ sai diện tích.
 - Chế độ chọn Hatch phụ thuộc `HATCHGENERATEBOUNDARY`; Hatch có biên phức tạp có thể không tạo được biên (sẽ báo và bỏ qua).

@@ -6,6 +6,7 @@
 - Sua cat K90 (MCN loai 3): quy doi diem pick theo do sau cua vung dap.
 - Khoa tuy chon Boundary/Hatch (tool chi ke duong chia lop); bo ma chet.
 - Doc dung polyline 3D/POLYLINE; khoang cach khung ban ve nhan theo don vi ve.
+- Nhanh hon: dung san 2 nua mat phang trai/phai 1 lan cho moi vung, thay vi moi lop.
 - CSV boc nhay kep khi o co dau phay; canh bao neu tong dien tich cac lop lech >1% so voi vung dap.
 
 ## 2.5.8

@@ -882,28 +882,27 @@
   )
 )
 
-(defun PL:SideInfo (ms reg sg minX maxX / cpy half ar mn mx mnY mxY res ok)
+(defun PL:SideInfo (reg sg half / cpy hc ar mn mx res ok)
   ;; Tra ve (dien_tich_tho x1 x2) cua phan Region o ben sg (-1 trai, 1 phai, 0 ca hai)
+  ;; half: Region nua mat phang da dung san (1 lan / vung), chi Copy ra de giao
   (setq cpy (vl-catch-all-apply 'vla-Copy (list reg)) ok T)
   (if (vl-catch-all-error-p cpy)
     nil
     (progn
       (if (/= sg 0)
-        (progn
-          (vla-GetBoundingBox cpy 'mn 'mx)
-          (setq mnY (cadr (vlax-safearray->list mn)) mxY (cadr (vlax-safearray->list mx)))
-          (setq half
-            (if (< sg 0)
-              (PL:MakeRectRegion ms (- minX 10.0) (- mnY 1.0) *PL:CX* (+ mxY 1.0))
-              (PL:MakeRectRegion ms *PL:CX* (- mnY 1.0) (+ maxX 10.0) (+ mxY 1.0))))
-          (if half
-            (progn
-              (if (vl-catch-all-error-p (vl-catch-all-apply 'vla-Boolean (list cpy acIntersection half)))
-                (setq ok nil))
-              (if (not (vlax-erased-p half)) (vl-catch-all-apply 'vla-Delete (list half)))
+        (if half
+          (progn
+            (setq hc (vl-catch-all-apply 'vla-Copy (list half)))
+            (if (vl-catch-all-error-p hc)
+              (setq ok nil)
+              (progn
+                (if (vl-catch-all-error-p (vl-catch-all-apply 'vla-Boolean (list cpy acIntersection hc)))
+                  (setq ok nil))
+                (if (not (vlax-erased-p hc)) (vl-catch-all-apply 'vla-Delete (list hc)))
+              )
             )
-            (setq ok nil)
           )
+          (setq ok nil)
         )
       )
       (if ok
@@ -974,7 +973,7 @@
                                         lyrLine lyrText drawLine
                                         prefix txtH prec lblFmt numTopDown
                                         results item zBot zTop dTop dBot dMid kLbl sliceReg layerReg boolRes areaRaw areaM2
-                                        midPt tx ty cent idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx env plPts aligned maxD hasCor pntInts pntReg iv subReg baseArea layerSum)
+                                        midPt tx ty cent idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx env plPts aligned maxD hasCor pntInts pntReg iv subReg baseArea layerSum halfL halfR)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
   (setq plObj (vlax-ename->vla-object plEnt))
   (if (/= (vla-get-Closed plObj) :vlax-true)
@@ -1073,7 +1072,10 @@
           (setq numTopDown (= (PL:GetCfg "num_top_down") 1))
           (setq regionLbl  (strcat "V\U+00F9ng " (itoa regionIdx)))
 
-          (setq idx 0 layerSum 0.0)
+          (setq idx 0 layerSum 0.0 halfL nil halfR nil)
+          (if *PL:CX*
+            (setq halfL (PL:MakeRectRegion ms (- minX 10.0) (- minY 1.0) *PL:CX* (+ maxY 1.0))
+                  halfR (PL:MakeRectRegion ms *PL:CX* (- minY 1.0) (+ maxX 10.0) (+ maxY 1.0))))
           (foreach item intervals
             (setq idx (1+ idx))
             (setq zBot (nth 0 item)
@@ -1110,7 +1112,7 @@
                 (setq layerSum (+ layerSum areaM2))
                 (setq sideRows nil cx *PL:CX*)
                 (foreach sd (if cx (list (list "Tr\U+00E1i" -1) (list "Ph\U+1EA3i" 1)) (list (list "" 0)))
-                  (setq si (PL:SideInfo ms layerReg (cadr sd) minX maxX))
+                  (setq si (PL:SideInfo layerReg (cadr sd) (cond ((< (cadr sd) 0) halfL) ((> (cadr sd) 0) halfR))))
                   (if si
                     (progn
                       (setq x1 (cadr si) x2 (caddr si))
@@ -1190,6 +1192,8 @@
               )
             )
           )
+          (if (and halfL (not (vlax-erased-p halfL))) (vl-catch-all-apply 'vla-Delete (list halfL)))
+          (if (and halfR (not (vlax-erased-p halfR))) (vl-catch-all-apply 'vla-Delete (list halfR)))
           (if (> (abs (- layerSum (* baseArea areaScale))) (* 0.01 (* baseArea areaScale)))
             (prompt (strcat "\n[C\U+1EA3nh b\U+00E1o] " regionLbl ": t\U+1ED5ng di\U+1EC7n t\U+00EDch c\U+00E1c l\U+1EDBp " (rtos layerSum 2 3) " kh\U+00E1c di\U+1EC7n t\U+00EDch v\U+00F9ng \U+0111\U+1EAFp " (rtos (* baseArea areaScale) 2 3) " m2 (>1%).")))
           (vla-Delete baseReg)
