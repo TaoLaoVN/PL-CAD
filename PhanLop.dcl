@@ -150,6 +150,12 @@ phanlop_dlg : dialog {
                     label = "Xuất file CSV/Excel";
                 }
             }
+            : popup_list {
+                key = "out_side";
+                label = "Xuất bảng/CSV:";
+                list = "Xuất cả hai bên\nChỉ bên Trái\nChỉ bên Phải";
+                edit_width = 24;
+            }
         }
     }
 

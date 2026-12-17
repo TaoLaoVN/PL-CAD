@@ -44,6 +44,7 @@
     (cons "hatch_scl"    1.0)     ; Ty le Hatch
     (cons "out_table"    1)       ; 1 = Chen bang thong ke CAD
     (cons "out_csv"      0)       ; 1 = Xuat file CSV
+    (cons "out_side"     0)       ; 0 = ca hai ben, 1 = chi ben Trai, 2 = chi ben Phai (bang CAD + CSV)
     (cons "mcn_type"     0)       ; 0 = tu dong theo Km, 1..7 = loai trong PL:MCN-TABLE, 8 = thu cong
     (cons "sel_mode"     0)       ; 0 = Chon Polyline, 1 = Pick diem
   )
@@ -275,6 +276,12 @@
           "                    label = \"Xu\U+1EA5t file CSV/Excel\";"
           "                }"
           "            }"
+          "            : popup_list {"
+          "                key = \"out_side\";"
+          "                label = \"Xu\U+1EA5t b\U+1EA3ng/CSV:\";"
+          "                list = \"Xu\U+1EA5t c\U+1EA3 hai b\U+00EAn\nCh\U+1EC9 b\U+00EAn Tr\U+00E1i\nCh\U+1EC9 b\U+00EAn Ph\U+1EA3i\";"
+          "                edit_width = 24;"
+          "            }"
           "        }"
           "    }"
           "    spacer;"
@@ -366,6 +373,7 @@
 
   (set_tile "out_table"    (itoa (PL:GetCfg "out_table")))
   (set_tile "out_csv"      (itoa (PL:GetCfg "out_csv")))
+  (set_tile "out_side"     (itoa (PL:GetCfg "out_side")))
   (set_tile "sel_pline" (if (= (PL:GetCfg "sel_mode") 0) "1" "0"))
   (set_tile "sel_pick"  (if (= (PL:GetCfg "sel_mode") 1) "1" "0"))
   (set_tile "sel_hatch" (if (= (PL:GetCfg "sel_mode") 2) "1" "0"))
@@ -410,6 +418,7 @@
   (PL:SetCfg "hatch_scl"    hscl)
   (PL:SetCfg "out_table"    (atoi (get_tile "out_table")))
   (PL:SetCfg "out_csv"      (atoi (get_tile "out_csv")))
+  (PL:SetCfg "out_side"     (atoi (get_tile "out_side")))
   (PL:SetCfg "sel_mode"     (cond ((= (get_tile "sel_hatch") "1") 2)
                                   ((= (get_tile "sel_pick") "1") 1)
                                   (T 0)))
@@ -1045,6 +1054,7 @@
           (if (or (vl-catch-all-error-p baseArea) (<= baseArea 1e-6))
             (progn
               (if (and baseReg (not (vlax-erased-p baseReg))) (vl-catch-all-apply 'vla-Delete (list baseReg)))
+              (setq *PL:SKIP* (1+ (if *PL:SKIP* *PL:SKIP* 0)))
               (prompt "\n  [Bo qua] Vung dap nam ngoai pham vi dim PNT.")
               nil
             )
@@ -1340,6 +1350,18 @@
   (setq s (PL:CsvQ (car l)))
   (foreach x (cdr l) (setq s (strcat s "," (PL:CsvQ x))))
   s
+)
+
+;;; Loc dong ket qua theo ben: mode 0 = tat ca, 1 = chi Trai, 2 = chi Phai.
+;;; Dong khong co ben (khong dat tim, ben = "") duoc giu nguyen.
+(defun PL:FilterSide (rows mode / want)
+  (if (or (null mode) (= mode 0))
+    rows
+    (progn
+      (setq want (if (= mode 1) "Tr\U+00E1i" "Ph\U+1EA3i"))
+      (vl-remove-if-not '(lambda (r) (member (nth 8 r) (list want ""))) rows)
+    )
+  )
 )
 
 (defun PL:ExportCSV (allRows prec / defName csvPath f row sumArea stt lines)
@@ -1660,8 +1682,8 @@
   )
 )
 
-(defun PL:FillHatches (ss / i e d typ lbl vals txts r pt best bx v bv res ar hl ex bh bd lst vc vn fb)
-  (setq *PL:CIVIL* nil)
+(defun PL:FillHatches (ss / i e d typ lbl vals txts r pt best bx v bv res ar hl ex bh bd lst recs vp h ar1)
+  (setq *PL:CIVIL* nil *PL:SKIP* 0)
   (if (and ss (setq lst (PL:SSToList ss)))
     (progn
       ;; gom toan bo text: (x y chuoi)
@@ -1690,12 +1712,7 @@
               )
             )
             (if (and best bv (> bv 0.005))
-              (progn
-                (setq vals (cons bv vals))
-                (if (wcmatch (strcase (caddr lbl)) "S. *P N*N*")
-                  (setq vn (cons bv vn))
-                  (setq vc (cons bv vc)))
-              )
+              (setq vals (cons (cons (caddr lbl) bv) vals))
             )
           )
         )
@@ -1713,10 +1730,10 @@
           )
           ;; khop chinh xac (<0.01); gia tri khong co hatch khop -> lay hatch gan nhat
           ;; (lech <= 25%) vi text bang dien tich la so lieu dung, hatch co the da bi sua
-          (foreach v vals
-            (setq ex nil)
+          (foreach vp vals
+            (setq v (cdr vp) ex nil ar1 nil)
             (foreach h hl
-              (if (< (abs (- v (cdr h))) 0.01) (progn (setq ex T) (ssadd (car h) res))))
+              (if (< (abs (- v (cdr h))) 0.01) (progn (setq ex T ar1 (cdr h)) (ssadd (car h) res))))
             (if (not ex)
               (progn
                 (setq bh nil bd 1e9)
@@ -1725,12 +1742,13 @@
                            (<= (abs (- v (cdr h))) (* 0.25 v))
                            (not (ssmemb (car h) res)))
                     (setq bh h bd (abs (- v (cdr h))))))
-                (if bh (progn (ssadd (car bh) res) (setq fb (cons (list v (cdr bh)) fb))))
+                (if bh (progn (ssadd (car bh) res) (setq ar1 (cdr bh))))
               )
             )
+            (setq recs (cons (list (car vp) v ar1) recs))
           )
-          ;; tong so lieu Civil de doi chieu: uu tien cac dong "Dap dat Cx", neu khong co thi "Dap nen duong"
-          (setq *PL:CIVIL* (list (apply '+ (if vc vc vn)) fb))
+          ;; moi dong text Civil: (ten gia-tri dien-tich-hatch-hoac-nil) de doi chieu tung hatch
+          (setq *PL:CIVIL* (reverse recs))
           (if (> (sslength res) 0) res nil)
         )
         nil
@@ -1741,25 +1759,30 @@
 )
 
 ;;; ----------------------------------------------------------------------------
-;;; Doi chieu tong dien tich cac lop voi so lieu bang dien tich Civil (*PL:CIVIL* tu PL:FillHatches)
-(defun PL:CheckCivil (km rows / ref sum f dv n r)
-  (setq n 0)
-  (if (and *PL:CIVIL* rows)
-    (progn
-      (setq ref (car *PL:CIVIL*) sum 0.0)
-      (foreach r rows (setq sum (+ sum (nth 6 r))))
-      (foreach f (cadr *PL:CIVIL*)
-        (setq dv (* 100.0 (/ (abs (- (cadr f) (car f))) (car f))))
-        (prompt (strcat (progn (setq n (1+ n)) "\n[C\U+1EA3nh b\U+00E1o] Km ") (rtos km 2 2) ": hatch l\U+1EC7ch " (rtos dv 2 1)
-                        "% so v\U+1EDBi text Civil (text " (rtos (car f) 2 2) " m2, hatch " (rtos (cadr f) 2 2) " m2).")))
-      (if (and ref (> ref 0.005) (> (abs (- sum ref)) (* 0.01 ref)))
-        (prompt (strcat (progn (setq n (1+ n)) "\n[C\U+1EA3nh b\U+00E1o] Km ") (rtos km 2 2) ": t\U+1ED5ng c\U+00E1c l\U+1EDBp " (rtos sum 2 2)
-                        " m2 l\U+1EC7ch " (rtos (* 100.0 (/ (abs (- sum ref)) ref)) 2 1) "% so v\U+1EDBi text Civil " (rtos ref 2 2) " m2.")))
-      (if (and ref (> ref 0.005) (<= (abs (- sum ref)) (* 0.01 ref)))
-        (prompt (strcat "\n[\U+0110\U+1ED1i chi\U+1EBFu] Km " (rtos km 2 2) ": kh\U+1EDBp text Civil (c\U+00E1c l\U+1EDBp " (rtos sum 2 2)
-                        " m2, Civil " (rtos ref 2 2) " m2, l\U+1EC7ch " (rtos (* 100.0 (/ (abs (- sum ref)) ref)) 2 1) "%).")))
-    )
+;;; Doi chieu tung hatch voi tung dong text Civil (*PL:CIVIL* tu PL:FillHatches)
+(defun PL:CheckCivil (km / n ok rc dv nm)
+  (setq n 0 ok 0)
+  (foreach rc *PL:CIVIL*
+    (setq nm (vl-string-trim " " (vl-string-left-trim "S." (car rc))))
+    (cond
+      ((null (caddr rc))
+        (setq n (1+ n))
+        (prompt (strcat "\n[C\U+1EA3nh b\U+00E1o] Km " (rtos km 2 2) ": '" (car rc) "' = " (rtos (cadr rc) 2 2)
+                        " m2 kh\U+00F4ng c\U+00F3 hatch t\U+01B0\U+01A1ng \U+1EE9ng.")))
+      (T
+        (setq dv (* 100.0 (/ (abs (- (caddr rc) (cadr rc))) (cadr rc))))
+        (if (and (> dv 1.0) (>= (abs (- (caddr rc) (cadr rc))) 0.01))
+          (progn
+            (setq n (1+ n))
+            (prompt (strcat "\n[C\U+1EA3nh b\U+00E1o] Km " (rtos km 2 2) ": '" (car rc) "' text " (rtos (cadr rc) 2 2)
+                            " m2, hatch " (rtos (caddr rc) 2 2) " m2 (l\U+1EC7ch " (rtos dv 2 1) "%).")))
+          (setq ok (1+ ok)))))
   )
+  (if (and (> ok 0) (= n 0))
+    (prompt (strcat "\n[\U+0110\U+1ED1i chi\U+1EBFu] Km " (rtos km 2 2) ": " (itoa ok) " d\U+00F2ng text Civil kh\U+1EDBp v\U+1EDBi hatch"
+                    (if (and *PL:SKIP* (> *PL:SKIP* 0))
+                      (strcat " (" (itoa *PL:SKIP*) " v\U+00F9ng b\U+1ECF qua do ngo\U+00E0i ph\U+1EA1m vi dim PNT, ch\U+01B0a ph\U+00E2n l\U+1EDBp)")
+                      "."))))
   n
 )
 
@@ -1863,7 +1886,7 @@
             (setq *PL:SEC* (list (cadr sec) (caddr sec)))
             (setq hr (PL:ProcessHatchSS doc ms hs regIdx))
             (setq *PL:CX* nil *PL:SEC* nil)
-            (PL:CheckCivil (car sec) (car hr))
+            (PL:CheckCivil (car sec))
             (setq rows (append rows (mapcar (quote (lambda (rw) (PL:RowWithKm rw (car sec)))) (car hr))) temps (append (cadr hr) temps) regIdx (caddr hr))
           )
         )
@@ -1998,6 +2021,7 @@
     (progn
       (setq prec (PL:GetCfg "prec"))
       (setq txtH (PL:GetCfg "txt_h"))
+      (setq allRows (PL:FilterSide allRows (PL:GetCfg "out_side")))
       (setq sumArea 0.0)
       (foreach r allRows (setq sumArea (+ sumArea (nth 6 r))))
       (prompt (strcat "\n==> Ho\U+00E0n th\U+00E0nh! T\U+1ED5ng s\U+1ED1 l\U+1EDBp: " (itoa (length allRows))

@@ -63,13 +63,21 @@
 
 ;;; ---------------------------------------------------------------------------
 (defun T:UnitTests ( / env r ivs z)
-  ;; Doi chieu text Civil: lech tong >1% va hatch lech -> 2 canh bao; khop -> 0
-  (setq *PL:CIVIL* (list 10.0 (list (list 5.0 5.6))))
-  (T:Eq "CheckCivil: 2 canh bao khi lech" 2 (PL:CheckCivil 8340.0 (list (list 0 0 0 0 0 0 9.0))))
-  (setq *PL:CIVIL* (list 10.0 nil))
-  (T:Eq "CheckCivil: khop thi khong canh bao" 0 (PL:CheckCivil 8340.0 (list (list 0 0 0 0 0 0 10.05))))
+  ;; Doi chieu tung hatch voi tung dong text Civil
+  (setq *PL:CIVIL* (list (list "S. Dap dat C2" 5.0 5.6) (list "S. Dap dat C3" 4.0 nil) (list "S. Dap dat C4" 3.0 3.01)))
+  (T:Eq "CheckCivil: lech + thieu hatch = 2 canh bao" 2 (PL:CheckCivil 8340.0))
+  (setq *PL:CIVIL* (list (list "S. Dap dat C2" 5.0 5.02)))
+  (T:Eq "CheckCivil: khop thi khong canh bao" 0 (PL:CheckCivil 8340.0))
+  (setq *PL:CIVIL* (list (list "S. Dap dat C3" 0.09 0.094)))
+  (T:Eq "CheckCivil: gia tri nho lech <0.01 m2 khong canh bao" 0 (PL:CheckCivil 8020.0))
   (setq *PL:CIVIL* nil)
-  (T:Eq "CheckCivil: khong co so lieu Civil" 0 (PL:CheckCivil 8340.0 (list (list 0 0 0 0 0 0 9.0))))
+  (T:Eq "CheckCivil: khong co so lieu Civil" 0 (PL:CheckCivil 8340.0))
+  ;; Loc theo ben
+  (setq r (list (list 0 0 0 0 0 0 1.0 0 "Tr\U+00E1i") (list 0 0 0 0 0 0 2.0 0 "Ph\U+1EA3i") (list 0 0 0 0 0 0 3.0 0 "")))
+  (T:Eq "FilterSide 0 = tat ca" 3 (length (PL:FilterSide r 0)))
+  (T:Eq "FilterSide 1 = Trai (+ dong khong ben)" 2 (length (PL:FilterSide r 1)))
+  (T:Eq "FilterSide 2 = Phai (+ dong khong ben)" 2 (length (PL:FilterSide r 2)))
+  (T:Eq "FilterSide 1 giu dung dong Trai" 1.0 (nth 6 (car (PL:FilterSide r 1))))
   ;; Ly trinh
   (T:Near "ParseKm 7+255.06" 7255.06 (PL:ParseKm "7+255.06") 0.000001)
   (T:Near "ParseKm Km7+255,06" 7255.06 (PL:ParseKm "Km7+255,06") 0.000001)

@@ -1,6 +1,10 @@
 # Nhật ký thay đổi
 
 ## Chua phat hanh
+
+- Tuy chon "Xuat bang/CSV": ca hai ben / chi ben Trai / chi ben Phai (loc bang CAD, CSV va tong ket).
+
+- Doi chieu Civil: so sanh tung hatch voi tung dong text (canh bao khi lech >1% hoac thieu hatch), thay cho so sanh tong cac lop.
 - Them 3 kieu ghi chu tai tung lop: ten + chieu day, ten + be rong, ten + khoang cach toi tim (T/P).
 - Neu text bang dien tich khong khop hatch nao (<0.01) thi lay hatch gan nhat (lech <=25%).
 
