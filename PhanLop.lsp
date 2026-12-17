@@ -1628,7 +1628,7 @@
 )
 
 ;;; Tim cac hatch co dien tich khop dong "S. Dap dat Cx" trong bang dien tich cua mat cat
-(defun PL:FillHatches (ss / i e d typ lbl vals txts r pt best bx v bv res ar)
+(defun PL:FillHatches (ss / i e d typ lbl vals txts r pt best bx v bv res ar hl ex bh bd)
   (if ss
     (progn
       ;; gom toan bo text: (x y chuoi)
@@ -1666,19 +1666,34 @@
       )
       (if vals
         (progn
-          (setq res (ssadd) i 0)
+          (setq res (ssadd) i 0 hl nil)
           (while (< i (sslength ss))
             (setq e (ssname ss i))
             (if (= (cdr (assoc 0 (entget e))) "HATCH")
               (progn
                 (setq ar (vl-catch-all-apply 'vla-get-Area (list (vlax-ename->vla-object e))))
-                (if (and (numberp ar)
-                         (vl-some '(lambda (v) (< (abs (- v ar)) 0.01)) vals))
-                  (ssadd e res)
-                )
+                (if (numberp ar) (setq hl (cons (cons e ar) hl)))
               )
             )
             (setq i (1+ i))
+          )
+          ;; khop chinh xac (<0.01); gia tri khong co hatch khop -> lay hatch gan nhat
+          ;; (lech <= 25%) vi text bang dien tich la so lieu dung, hatch co the da bi sua
+          (foreach v vals
+            (setq ex nil)
+            (foreach h hl
+              (if (< (abs (- v (cdr h))) 0.01) (progn (setq ex T) (ssadd (car h) res))))
+            (if (not ex)
+              (progn
+                (setq bh nil bd 1e9)
+                (foreach h hl
+                  (if (and (< (abs (- v (cdr h))) bd)
+                           (<= (abs (- v (cdr h))) (* 0.25 v))
+                           (not (ssmemb (car h) res)))
+                    (setq bh h bd (abs (- v (cdr h))))))
+                (if bh (ssadd (car bh) res))
+              )
+            )
           )
           (if (> (sslength res) 0) res nil)
         )
