@@ -2,6 +2,8 @@
 
 ## Chua phat hanh
 
+- Them 2 cot "Cao do gan/xa" (ben canh chieu day): cao do mat tren lop tai vi tri cach tim gan va xa, tinh tu text "MSS: +x.xx" cua mat cat. Cao do goc lay theo canh tren 3DFACE ngay duoi text MSS (khong co thi lay Y cua text).
+
 - Bang thong ke CAD va CSV sap xep theo ly trinh tang dan.
 
 - Tieu de bang thong ke CAD them ly trinh cua doan duoc xuat (Km a ~ b).

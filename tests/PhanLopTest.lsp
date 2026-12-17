@@ -84,6 +84,16 @@
   ;; Sap xep theo ly trinh
   (setq r (PL:SortByKm (list (list "a" 0 0 0 0 0 0 8340.0) (list "b" 0 0 0 0 0 0 nil) (list "c" 0 0 0 0 0 0 8000.0) (list "d" 0 0 0 0 0 0 8340.0) (list "e" 0 0 0 0 0 0 8000.0))))
   (T:Eq "SortByKm thu tu on dinh, khong Km xuong cuoi" '("c" "e" "a" "d" "b") (mapcar 'car r))
+  ;; Cao do tai cach tim gan/xa (MSS)
+  (T:Near "MssValue {\\C2;MSS: +9.00}" 9.0 (PL:MssValue "{\\C2;MSS: +9.00}") 1e-9)
+  (T:Near "MssValue am" -1.5 (PL:MssValue "MSS: -1.50m") 1e-9)
+  (T:Eq "MssValue khong co so" nil (PL:MssValue "MSS: abc"))
+  (setq *PL:MSS* (list 100.0 9.0))
+  (T:Near "LayerTopElev phai" 11.5 (PL:LayerTopElev (list (list 0.0 103.0) (list 20.0 103.0)) 0.5 10.0 1 2.0 1.0) 1e-9)
+  (T:Near "LayerTopElev don vi mm" 11.5 (PL:LayerTopElev (list (list 0.0 3100.0) (list 20000.0 3100.0)) 500.0 10000.0 1 2.0 1000.0) 1e-9)
+  (T:Eq "LayerTopElev thieu tim -> nil" nil (PL:LayerTopElev (list (list 0.0 103.0) (list 20.0 103.0)) 0.5 nil 1 2.0 1.0))
+  (setq *PL:MSS* nil)
+  (T:Eq "LayerTopElev thieu MSS -> nil" nil (PL:LayerTopElev (list (list 0.0 103.0) (list 20.0 103.0)) 0.5 10.0 1 2.0 1.0))
   ;; Loc theo ben
   (setq r (list (list 0 0 0 0 0 0 1.0 0 "Tr\U+00E1i") (list 0 0 0 0 0 0 2.0 0 "Ph\U+1EA3i") (list 0 0 0 0 0 0 3.0 0 "")))
   (T:Eq "FilterSide 0 = tat ca" 3 (length (PL:FilterSide r 0)))

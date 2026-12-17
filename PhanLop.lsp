@@ -605,6 +605,7 @@
 ;;; ----------------------------------------------------------------------------
 (setq *PL:CX* nil)
 (setq *PL:SEC* nil)
+(setq *PL:MSS* nil) ; (y-mat-so-sanh cao-do-mat-so-sanh) cua mat cat dang xu ly
 
 (defun PL:US ()
   ;; he so don vi ve -> met (cac khoang cach khung ban ve tinh theo met)
@@ -951,9 +952,65 @@
   )
 )
 
+;;; Doc so trong text kieu "{\C2;MSS: +9.00}" -> 9.0 (nil neu khong co so)
+(defun PL:MssValue (s / p c out stop)
+  (setq p (vl-string-search "MSS" (strcase s)) out "" stop nil)
+  (if p
+    (progn
+      (foreach c (vl-string->list (substr s (+ p 4)))
+        (cond
+          (stop nil)
+          ((or (and (>= c 48) (<= c 57)) (= c 46) (and (= c 45) (= out "")))
+            (setq out (strcat out (chr c))))
+          ((and (> (strlen out) 0) (/= c 43) (/= c 32)) (setq stop T))
+        )
+      )
+      (if (and (> (strlen out) 0) (numberp (distof out))) (distof out) nil))
+    nil
+  )
+)
+
+;;; Tim text mat so sanh "MSS: +9.00" trong cua so mat cat -> (y-text cao-do) hoac nil
+(defun PL:FindMSS (kx ky / ss i d v)
+  (setq ss (ssget "_C" (list (- kx 42.0) (- ky 15.0)) (list (+ kx 42.0) (+ ky 3.0)) '((0 . "TEXT,MTEXT"))) i 0 v nil)
+  (while (and ss (null v) (< i (sslength ss)))
+    (setq d (entget (ssname ss i)))
+    (if (and (vl-string-search "MSS" (strcase (cdr (assoc 1 d)))) (setq v (PL:MssValue (cdr (assoc 1 d)))))
+      (setq v (list (PL:MssBaseY d) v))
+      (setq v nil))
+    (setq i (1+ i))
+  )
+  v
+)
+
+;;; Y chuan cua MSS: canh tren 3DFACE (khung bang TN) ngay duoi text MSS; khong co -> Y cua text
+(defun PL:MssBaseY (d / tx ty ss j yy best)
+  (setq tx (cadr (assoc 10 d)) ty (caddr (assoc 10 d)) best nil)
+  (setq ss (ssget "_C" (list (- tx 0.5) (- ty 4.0)) (list (+ tx 0.5) (+ ty 0.2)) '((0 . "3DFACE"))) j 0)
+  (while (and ss (< j (sslength ss)))
+    (setq yy (apply 'max (mapcar 'caddr (vl-remove-if-not '(lambda (x) (member (car x) '(10 11 12 13))) (entget (ssname ss j))))))
+    (if (and (<= yy (+ ty 0.1)) (or (null best) (> yy best))) (setq best yy))
+    (setq j (1+ j))
+  )
+  (if best best ty)
+)
+
+;;; Cao do mat tren lop (do sau dTop duoi be mat env) tai cach tim `dist` (m) ve ben sg (-1 trai / +1 phai)
+;;; Cao do = MSS + (Y - Y_mss)/unitScale. nil neu thieu tim, mat so sanh hoac dist.
+(defun PL:LayerTopElev (env dTop cx sg dist unitScale / x y)
+  (if (and cx *PL:MSS* (numberp dist) (/= sg 0) env)
+    (progn
+      (setq x (+ cx (* sg dist unitScale)))
+      (setq y (- (PL:EnvAtX env x) dTop))
+      (+ (cadr *PL:MSS*) (/ (- y (car *PL:MSS*)) unitScale))
+    )
+    nil
+  )
+)
+
 (defun PL:RowWithKm (rw km)
   (append (list (nth 0 rw) (nth 1 rw) (nth 2 rw) (nth 3 rw) (nth 4 rw) (nth 5 rw) (nth 6 rw))
-          (list km (nth 8 rw) (nth 9 rw) (nth 10 rw) (nth 11 rw)))
+          (list km (nth 8 rw) (nth 9 rw) (nth 10 rw) (nth 11 rw) (nth 12 rw) (nth 13 rw)))
 )
 
 (defun PL:NumStr (v prec) (if (numberp v) (rtos v 2 prec) ""))
@@ -962,6 +1019,7 @@
   ;; Cac o (tru STT) theo thu tu cot
   (list (PL:RowKm row) (if (nth 8 row) (nth 8 row) "") (nth 1 row) (nth 2 row)
         (rtos (nth 5 row) 2 prec)
+        (PL:NumStr (nth 12 row) prec) (PL:NumStr (nth 13 row) prec)
         (PL:NumStr (nth 11 row) prec) (PL:NumStr (nth 9 row) prec) (PL:NumStr (nth 10 row) prec)
         (rtos (nth 6 row) 2 prec))
 )
@@ -1151,7 +1209,9 @@
                             (list (* (car si) areaScale) (car sd)
                                   (cond ((null cx) nil) ((< (cadr sd) 0) (/ (- cx x2) unitScale)) (T (/ (- x1 cx) unitScale)))
                                   (cond ((null cx) nil) ((< (cadr sd) 0) (/ (- cx x1) unitScale)) (T (/ (- x2 cx) unitScale)))
-                                  (/ (- x2 x1) unitScale))))))
+                                  (/ (- x2 x1) unitScale)
+                                  (PL:LayerTopElev env dTop cx (cadr sd) (if cx (cond ((< (cadr sd) 0) (/ (- cx x2) unitScale)) (T (/ (- x1 cx) unitScale)))) unitScale)
+                                  (PL:LayerTopElev env dTop cx (cadr sd) (if cx (cond ((< (cadr sd) 0) (/ (- cx x1) unitScale)) (T (/ (- x2 cx) unitScale)))) unitScale))))))
                   )
                 )
 
@@ -1219,6 +1279,8 @@
                           (nth 2 si)
                           (nth 3 si)
                           (nth 4 si)
+                          (nth 5 si)
+                          (nth 6 si)
                         )
                       )
                     )
@@ -1289,9 +1351,10 @@
   (setq nRows (+ (length allRows) 3)) ; Title + Header + Data + Total
   (setq hdr (list "STT" "Km" "B\U+00EAn" "T\U+00EAn l\U+1EDBp" "\U+0110\U+1ED9 ch\U+1EB7t"
                   "Chi\U+1EC1u d\U+00E0y (m)"
+                  "Cao \U+0111\U+1ED9 g\U+1EA7n (m)" "Cao \U+0111\U+1ED9 xa (m)"
                   "B\U+1EC1 r\U+1ED9ng (m)" "C\U+00E1ch tim g\U+1EA7n (m)" "C\U+00E1ch tim xa (m)"
                   "Di\U+1EC7n t\U+00EDch (m\U+00B2)"))
-  (setq wid (list 6.0 12.0 7.0 14.0 9.0 13.0 13.0 15.0 15.0 15.0))
+  (setq wid (list 6.0 12.0 7.0 14.0 9.0 13.0 14.0 14.0 13.0 15.0 15.0 15.0))
   (setq nCols (length hdr))
   (setq rowH (* txtH 2.2))
   (setq colW (* txtH 12.0))
@@ -1402,7 +1465,7 @@
   (setq csvPath (getfiled "L\U+01B0u file th\U+1ED1ng k\U+00EA CSV (Excel)" defName "csv" 1))
   (if csvPath
     (progn
-      (setq lines (list "sep=," "STT,Km,B\U+00EAn,T\U+00EAn l\U+1EDBp,\U+0110\U+1ED9 ch\U+1EB7t,Chi\U+1EC1u d\U+00E0y (m),B\U+1EC1 r\U+1ED9ng (m),C\U+00E1ch tim g\U+1EA7n (m),C\U+00E1ch tim xa (m),Di\U+1EC7n t\U+00EDch (m2)"))
+      (setq lines (list "sep=," "STT,Km,B\U+00EAn,T\U+00EAn l\U+1EDBp,\U+0110\U+1ED9 ch\U+1EB7t,Chi\U+1EC1u d\U+00E0y (m),Cao \U+0111\U+1ED9 g\U+1EA7n (m),Cao \U+0111\U+1ED9 xa (m),B\U+1EC1 r\U+1ED9ng (m),C\U+00E1ch tim g\U+1EA7n (m),C\U+00E1ch tim xa (m),Di\U+1EC7n t\U+00EDch (m2)"))
       (setq stt 1 sumArea 0.0)
       (foreach row allRows
         (setq lines
@@ -1411,7 +1474,7 @@
         (setq sumArea (+ sumArea (nth 6 row)))
         (setq stt (1+ stt))
       )
-      (setq lines (append lines (list (strcat "T\U+1ED4NG C\U+1ED8NG,,,,,,,,," (rtos sumArea 2 prec)))))
+      (setq lines (append lines (list (strcat "T\U+1ED4NG C\U+1ED8NG,,,,,,,,,,," (rtos sumArea 2 prec)))))
       (if (PL:WriteUtf8 csvPath lines)
         (prompt (strcat "\n\U+0110\U+00E3 xu\U+1EA5t file CSV th\U+00E0nh c\U+00F4ng: " csvPath))
         (if (setq f (open csvPath "w"))
@@ -1917,8 +1980,9 @@
             (if p (progn (PL:ApplyProfile p) (setq *PL:SAND* (nth 6 p))))
             (setq *PL:CX* (cadr sec))
             (setq *PL:SEC* (list (cadr sec) (caddr sec)))
+            (setq *PL:MSS* (if (caddr sec) (PL:FindMSS (cadr sec) (caddr sec)) nil))
             (setq hr (PL:ProcessHatchSS doc ms hs regIdx))
-            (setq *PL:CX* nil *PL:SEC* nil)
+            (setq *PL:CX* nil *PL:SEC* nil *PL:MSS* nil)
             (PL:CheckCivil (car sec))
             (setq rows (append rows (mapcar (quote (lambda (rw) (PL:RowWithKm rw (car sec)))) (car hr))) temps (append (cadr hr) temps) regIdx (caddr hr))
           )
