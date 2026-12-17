@@ -1755,6 +1755,9 @@
       (if (and ref (> ref 0.005) (> (abs (- sum ref)) (* 0.01 ref)))
         (prompt (strcat (progn (setq n (1+ n)) "\n[C\U+1EA3nh b\U+00E1o] Km ") (rtos km 2 2) ": t\U+1ED5ng c\U+00E1c l\U+1EDBp " (rtos sum 2 2)
                         " m2 l\U+1EC7ch " (rtos (* 100.0 (/ (abs (- sum ref)) ref)) 2 1) "% so v\U+1EDBi text Civil " (rtos ref 2 2) " m2.")))
+      (if (and ref (> ref 0.005) (<= (abs (- sum ref)) (* 0.01 ref)))
+        (prompt (strcat "\n[\U+0110\U+1ED1i chi\U+1EBFu] Km " (rtos km 2 2) ": kh\U+1EDBp text Civil (c\U+00E1c l\U+1EDBp " (rtos sum 2 2)
+                        " m2, Civil " (rtos ref 2 2) " m2, l\U+1EC7ch " (rtos (* 100.0 (/ (abs (- sum ref)) ref)) 2 1) "%).")))
     )
   )
   n
