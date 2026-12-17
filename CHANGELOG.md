@@ -1,5 +1,9 @@
 # Nhật ký thay đổi
 
+## 2.5.6
+- Khong ve vung kin/hatch nua, chi ke duong chia lop: offset bien duoi BK-CORIDOR (trong pham vi dim PNT-FILL) xuong theo be day tung lop, duong ke song song voi duong coridor.
+- Neu khong thay BK-CORIDOR thi ke duong ngang nhu cu.
+
 ## 2.5.5
 - Tim day BK-CORIDOR bang cach cat tung doan theo dai X cua vung dap (khong chi xet diem dau cuoi), sua loi 'khong thay BK-CORIDOR'.
 

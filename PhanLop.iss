@@ -1,5 +1,5 @@
 ﻿; PhanLop - gói cài đặt AutoCAD plugin (per-user, không cần quyền admin)
-#define AppVer "2.5.5"
+#define AppVer "2.5.6"
 
 [Setup]
 AppId={{5B9E2C34-8A71-4D0F-B6C3-2E7A91D4F508}
