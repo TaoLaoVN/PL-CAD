@@ -102,7 +102,7 @@ phanlop_dlg : dialog {
             : popup_list {
                 key = "label_fmt";
                 label = "Kiểu ghi chú:";
-                list = "Tên lớp + Diện tích (VD: Lớp 1 - S=4.50m2)\nChỉ tên lớp (VD: Lớp 1)\nTên + K + Diện tích (VD: L1 [K95] S=4.50)\nKhông ghi chú";
+                list = "Tên lớp + Diện tích (VD: Lớp 1 - S=4.50m2)\nChỉ tên lớp (VD: Lớp 1)\nTên + K + Diện tích (VD: L1 [K95] S=4.50)\nKhông ghi chú\nTên + Chiều dày (VD: Lớp 1 - d=0.25m)\nTên + Bề rộng (VD: Lớp 1 - B=6.50m)\nTên + Khoảng cách tới tim (VD: Lớp 1 - T 0.0~3.2 / P 0.0~3.3)";
                 edit_width = 24;
             }
 

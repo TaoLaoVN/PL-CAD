@@ -141,7 +141,7 @@
 )
 
 ;;; ---------------------------------------------------------------------------
-(defun T:Integration ( / doc ms e rows sumA n ss)
+(defun T:Integration ( / doc ms e rows sumA n ss s1)
   (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)) ms (vla-get-ModelSpace doc))
   (PL:ClearOld)
 
@@ -157,6 +157,23 @@
   (T:Eq "Khong ve hatch" 0 (T:Count "PL_HATCH"))
   (T:Eq "Khong ve boundary" 0 (T:Count "PL_BOUNDARY"))
   (entdel e)
+
+  ;; 1b) Kieu ghi chu moi: chieu day / be rong / khoang cach toi tim
+  (foreach fm '(4 5 6)
+    (PL:ClearOld)
+    (T:Cfg 0 0.5 0.0 0.25 0 1 0.10)
+    (PL:SetCfg "label_fmt" fm)
+    (setq e (T:Poly '((0.0 0.0) (10.0 0.0) (10.0 2.0) (0.0 2.0))))
+    (setq rows (PL:ProcessPolyline doc ms e 1))
+    (setq ss (ssget "_X" '((8 . "PL_TEXT"))) n 0)
+    (T:Eq (strcat "Kieu ghi chu " (itoa fm) ": 4 text") 4 (T:Count "PL_TEXT"))
+    (repeat (if ss (sslength ss) 0)
+      (setq s1 (cdr (assoc 1 (entget (ssname ss n)))) n (1+ n))
+      (T:Chk (strcat "Kieu ghi chu " (itoa fm) ": noi dung " s1)
+        (wcmatch s1 (cond ((= fm 4) "*d=0.5*m") ((= fm 5) "*B=10*m") (T "* - -")))))
+    (entdel e)
+  )
+  (PL:SetCfg "label_fmt" 0)
 
   ;; 2) Hinh thang mat tren nghieng: dien tich 25, lop song song mat tren
   (PL:ClearOld)

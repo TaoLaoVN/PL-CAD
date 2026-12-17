@@ -1,5 +1,9 @@
 # Nhật ký thay đổi
 
+## Chua phat hanh
+- Them 3 kieu ghi chu tai tung lop: ten + chieu day, ten + be rong, ten + khoang cach toi tim (T/P).
+- Neu text bang dien tich khong khop hatch nao (<0.01) thi lay hatch gan nhat (lech <=25%).
+
 ## 2.5.9
 - Chia lop song song mat tren cua vung dap (duong bao tren), cat theo khoang dim PNT-*.
 - PLQ/PHANLOP chi xoa doi tuong cu (layer PL_*) trong Model Space, sau khi chon xong va nam trong Undo.

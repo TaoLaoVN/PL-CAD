@@ -230,7 +230,7 @@
           "            : popup_list {"
           "                key = \"label_fmt\";"
           "                label = \"Ki\U+1EC3u ghi ch\U+00FA:\";"
-          "                list = \"T\U+00EAn l\U+1EDBp + Di\U+1EC7n t\U+00EDch (VD: L\U+1EDBp 1 - S=4.50m2)\\nCh\U+1EC9 t\U+00EAn l\U+1EDBp (VD: L\U+1EDBp 1)\\nT\U+00EAn + K + Di\U+1EC7n t\U+00EDch (VD: L1 [K95] S=4.50)\\nKh\U+00F4ng ghi ch\U+00FA\";"
+          "                list = \"T\U+00EAn l\U+1EDBp + Di\U+1EC7n t\U+00EDch (VD: L\U+1EDBp 1 - S=4.50m2)\\nCh\U+1EC9 t\U+00EAn l\U+1EDBp (VD: L\U+1EDBp 1)\\nT\U+00EAn + K + Di\U+1EC7n t\U+00EDch (VD: L1 [K95] S=4.50)\\nKh\U+00F4ng ghi ch\U+00FA\\nT\U+00EAn + Chi\U+1EC1u d\U+00E0y (VD: L\U+1EDBp 1 - d=0.25m)\\nT\U+00EAn + B\U+1EC1 r\U+1ED9ng (VD: L\U+1EDBp 1 - B=6.50m)\\nT\U+00EAn + Kho\U+1EA3ng c\U+00E1ch t\U+1EDBi tim (VD: L\U+1EDBp 1 - T 0.0~3.2 / P 0.0~3.3)\";"
           "                edit_width = 24;"
           "            }"
           "            : toggle {"
@@ -512,6 +512,21 @@
     )
   )
   lst
+)
+
+;;; Chuoi khoang cach tu tim: "T 0.0~3.2 / P 0.0~3.3" tu cac dong sideRows (dien tich ben d1 d2 rong)
+(defun PL:JoinSides (rows prec / out r s)
+  (foreach r rows
+    (setq out
+      (append out
+        (list (strcat (if (= (car (vl-string->list (cadr r))) 84) "T" "P")
+                      " " (rtos (nth 2 r) 2 prec) "~" (rtos (nth 3 r) 2 prec))))))
+  (if out
+    (progn
+      (setq r (car out))
+      (foreach s (cdr out) (setq r (strcat r " / " s)))
+      r)
+    "-")
 )
 
 (defun PL:BuildIntervals0 (minY maxY unitScale / modeK hk95 tk98 hk98 hmin dirMode remMode ySplit res)
@@ -1153,6 +1168,15 @@
                         ((= lblFmt 0) (strcat prefix idxStr " - S=" (rtos areaM2 2 prec) "m2"))
                         ((= lblFmt 1) (strcat prefix idxStr))
                         ((= lblFmt 2) (strcat prefix idxStr (if (/= kLbl "") (strcat " [" kLbl "]") "") " S=" (rtos areaM2 2 prec)))
+                        ((= lblFmt 4) (strcat prefix idxStr " - d=" (rtos (/ (- dBot dTop) unitScale) 2 prec) "m"))
+                        ((= lblFmt 5)
+                          (strcat prefix idxStr " - B="
+                            (rtos (apply '+ (mapcar '(lambda (r) (if (nth 4 r) (nth 4 r) 0.0)) sideRows)) 2 prec) "m"))
+                        ((= lblFmt 6)
+                          (strcat prefix idxStr " - "
+                            (PL:JoinSides
+                              (vl-remove-if-not '(lambda (r) (nth 2 r)) sideRows)
+                              prec)))
                         (T "")
                       )
                     )
