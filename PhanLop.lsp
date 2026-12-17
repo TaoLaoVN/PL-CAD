@@ -36,6 +36,7 @@
     (cons "prefix"       "L\U+1EDBp ")  ; Tien to ten lop
     (cons "txt_h"        0.20)    ; Chieu cao chu
     (cons "label_fmt"    0)       ; 0 = Ten + S, 1 = Chi ten, 2 = Ten + K + S, 3 = Khong ghi
+    (cons "num_per_k"    0)       ; 1 = Danh so lop rieng theo tung loai do chat
     (cons "num_top_down" 0)       ; 0 = Danh so tu duoi len, 1 = Tu tren xuong
     (cons "draw_line"    1)       ; 1 = Ve duong chia ngang
     (cons "draw_bnd"     0)       ; 1 = Tao Polyline kin tung lop
@@ -239,6 +240,10 @@
           "                edit_width = 24;"
           "            }"
           "            : toggle {"
+          "                key = \"num_per_k\";"
+          "                label = \"\U+0110\U+00E1nh s\U+1ED1 l\U+1EDBp ri\U+00EAng theo t\U+1EEBng lo\U+1EA1i \U+0111\U+1ED9 ch\U+1EB7t\";"
+          "            }"
+          "            : toggle {"
           "                key = \"num_top_down\";"
           "                label = \"\U+0110\U+00E1nh s\U+1ED1 th\U+1EE9 t\U+1EF1 t\U+1EEB tr\U+00EAn xu\U+1ED1ng\";"
           "            }"
@@ -364,6 +369,7 @@
   (set_tile "prefix"       (PL:GetCfg "prefix"))
   (set_tile "txt_h"        (rtos (PL:GetCfg "txt_h") 2 4))
   (set_tile "label_fmt"    (itoa (PL:GetCfg "label_fmt")))
+  (set_tile "num_per_k" (itoa (PL:GetCfg "num_per_k")))
   (set_tile "num_top_down" (itoa (PL:GetCfg "num_top_down")))
   (set_tile "draw_line"    (itoa (PL:GetCfg "draw_line")))
   (set_tile "draw_bnd"     (itoa (PL:GetCfg "draw_bnd")))
@@ -414,6 +420,7 @@
   (PL:SetCfg "prefix"       (get_tile "prefix"))
   (PL:SetCfg "txt_h"        txth)
   (PL:SetCfg "label_fmt"    (atoi (get_tile "label_fmt")))
+  (PL:SetCfg "num_per_k" (atoi (get_tile "num_per_k")))
   (PL:SetCfg "num_top_down" (atoi (get_tile "num_top_down")))
   (PL:SetCfg "draw_line"    (atoi (get_tile "draw_line")))
   (PL:SetCfg "draw_bnd"     0)
@@ -1059,7 +1066,7 @@
                                         lyrLine lyrText drawLine
                                         prefix txtH prec lblFmt numTopDown
                                         results item zBot zTop dTop dBot dMid kLbl sliceReg layerReg boolRes areaRaw areaM2
-                                        midPt tx ty cent idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx env plPts aligned maxD hasCor pntInts pntReg iv subReg baseArea layerSum halfL halfR)
+                                        kN kI midPt tx ty cent idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx env plPts aligned maxD hasCor pntInts pntReg iv subReg baseArea layerSum halfL halfR)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
   (setq plObj (vlax-ename->vla-object plEnt))
   (if (/= (vla-get-Closed plObj) :vlax-true)
@@ -1171,7 +1178,11 @@
                   dTop (- maxD zTop)
                   dBot (- maxD zBot)
             )
-            (setq idxNum (if numTopDown (1+ (- totalLayers idx)) idx))
+            (if (= (PL:GetCfg "num_per_k") 1)
+              (setq kN (length (vl-remove-if-not '(lambda (it) (equal (nth 2 it) kLbl)) intervals))
+                    kI (length (vl-remove-if-not '(lambda (it) (equal (nth 2 it) kLbl)) (PL:TakeN intervals idx)))
+                    idxNum (if numTopDown (1+ (- kN kI)) kI))
+              (setq idxNum (if numTopDown (1+ (- totalLayers idx)) idx)))
             (setq idxStr (itoa idxNum))
 
             ;; Cat Region bang dai song song bien env giua do sau dTop va dBot
@@ -1935,6 +1946,12 @@
       (list (/ (+ (car mn) (car mx)) 2.0) (/ (+ (cadr mn) (cadr mx)) 2.0))
     )
   )
+)
+
+;;; N phan tu dau cua danh sach
+(defun PL:TakeN (l n / r)
+  (while (and l (> n 0)) (setq r (cons (car l) r) l (cdr l) n (1- n)))
+  (reverse r)
 )
 
 (defun PL:NthSet (l n v / i r)

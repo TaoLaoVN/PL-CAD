@@ -107,6 +107,11 @@ phanlop_dlg : dialog {
             }
 
             : toggle {
+                key = "num_per_k";
+                label = "Đánh số lớp riêng theo từng loại độ chặt";
+            }
+
+            : toggle {
                 key = "num_top_down";
                 label = "Đánh số thứ tự từ trên xuống";
             }
