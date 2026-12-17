@@ -1,5 +1,8 @@
 # Nhật ký thay đổi
 
+## 2.5.1
+- Phạm vi quét BK-CORIDOR giới hạn theo từng vùng đắp (bề rộng X của hatch, mở rộng theo dim layer PNT-FILL* chồng lên vùng đó), không quét cả mặt cắt nữa.
+
 ## 2.5.0
 - Phân lớp lấy **đáy BK-CORIDOR (Y thấp nhất)** của từng mặt cắt làm đỉnh chia lớp; vùng đắp được dịch xuống theo chiều cao đắp. Nếu không thấy BK-CORIDOR thì chia theo đỉnh hatch như cũ.
 
