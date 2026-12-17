@@ -1,5 +1,13 @@
 # Nhật ký thay đổi
 
+## 2.5.9
+- Chia lop song song mat tren cua vung dap (duong bao tren), cat theo khoang dim PNT-*.
+- PLQ/PHANLOP chi xoa doi tuong cu (layer PL_*) trong Model Space, sau khi chon xong va nam trong Undo.
+- Sua cat K90 (MCN loai 3): quy doi diem pick theo do sau cua vung dap.
+- Khoa tuy chon Boundary/Hatch (tool chi ke duong chia lop); bo ma chet.
+- Doc dung polyline 3D/POLYLINE; khoang cach khung ban ve nhan theo don vi ve.
+- CSV boc nhay kep khi o co dau phay; canh bao neu tong dien tich cac lop lech >1% so voi vung dap.
+
 ## 2.5.8
 - Truoc khi chay, tu dong xoa cac doi tuong cu do tool tao (layer PL_DUONG_CHIA, PL_BOUNDARY, PL_HATCH, PL_TEXT, PL_BANG_THONG_KE).
 
