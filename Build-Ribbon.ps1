@@ -3,7 +3,7 @@
 # File nay chi chua ky tu ASCII; tieng Viet dung thuc the XML (&#...;).
 param([string]$Dest = '')
 $ErrorActionPreference = 'Stop'
-$ver = '2.5.2'
+$ver = '2.5.3'
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem

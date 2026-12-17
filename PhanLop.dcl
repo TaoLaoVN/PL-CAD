@@ -3,7 +3,7 @@
 // ============================================================================
 
 phanlop_dlg : dialog {
-    label = "PHÂN LỚP ĐẤT ĐẮP CHUYÊN NGHIỆP (K95 / K98) - v2.5.2";
+    label = "PHÂN LỚP ĐẤT ĐẮP CHUYÊN NGHIỆP (K95 / K98) - v2.5.3";
     spacer;
 
     : row {

@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.2
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.3
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -143,7 +143,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.2\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.3\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -834,25 +834,7 @@
       nil
     )
     (progn
-      ;; Dich vung dap xuong: dinh = day BK-CORIDOR
-      (if *PL:SEC*
-        (progn
-          (vla-GetBoundingBox plObj (quote bn) (quote bx))
-          (setq bnl (vlax-safearray->list bn) bxl (vlax-safearray->list bx))
-          (setq rng (PL:DimRange (car *PL:SEC*) (cadr *PL:SEC*)))
-          (if (null rng) (setq rng (list (car bnl) (car bxl))))
-          (setq ry (PL:CoridorMinY (car *PL:SEC*) (cadr *PL:SEC*) (car rng) (cadr rng)))
-          (if ry
-            (progn
-              (setq dy (- ry (cadr bxl)))
-              (prompt (strcat "\n  V\U+00F9ng X " (rtos (car rng) 2 1) "-" (rtos (cadr rng) 2 1)
-                              ": \U+0111\U+00E1y BK-CORIDOR Y = " (rtos ry 2 2)))
-              (if (> (abs dy) 1e-6)
-                (vla-Move plObj (vlax-3d-point 0.0 0.0 0.0) (vlax-3d-point 0.0 dy 0.0))))
-            (prompt "\n  Kh\U+00F4ng th\U+1EA5y BK-CORIDOR trong ph\U+1EA1m vi v\U+00F9ng, chia theo \U+0111\U+1EC9nh hatch.")
-          )
-        )
-      )
+      ;; 2.5.3: chia lop tai vi tri vung dap that (khong dich)
       ;; Tao Region goc
       (setq regArr (vl-catch-all-apply 'vlax-invoke (list ms 'AddRegion (list plObj))))
       (if (or (vl-catch-all-error-p regArr) (null regArr))
@@ -1824,7 +1806,7 @@
 )
 
 (prompt "\n==================================================================")
-(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.2")
+(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.3")
 (prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET")
 (prompt "\n==================================================================")
 (princ)

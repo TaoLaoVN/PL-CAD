@@ -1,5 +1,8 @@
 # Nhật ký thay đổi
 
+## 2.5.3
+- Chia lop ngay tai vi tri vung dap that, khong dich xuong day BK-CORIDOR nua (ket qua nam tren cac layer rieng PL_*).
+
 ## 2.5.2
 - Phạm vi phân lớp = hợp bề rộng X của các dim PNT-CUT / PNT-FILL / PNT-XLMDC của mặt cắt; chỉ quét BK-CORIDOR trong phạm vi này (bỏ qua phần vỉa hè). Không có dim thì dùng bề rộng vùng đắp.
 
