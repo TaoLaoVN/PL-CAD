@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.4.3
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.0
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -143,7 +143,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.4.3\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.0\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -708,6 +708,28 @@
 ;;; 6. XU LY MOT POLYLINE KIN
 ;;; ----------------------------------------------------------------------------
 (setq *PL:CX* nil)
+(setq *PL:REFY* nil)
+
+(defun PL:CoridorMinY (kx ky / ss i d y ymin et p)
+  ;; Y thap nhat cua cac duong BK-CORIDOR (ket cau ao duong) trong mat cat
+  (setq ss (ssget "_C" (list (- kx 42.0) (- ky 13.0)) (list (+ kx 42.0) (- ky 0.5)) '((8 . "BK-CORIDOR"))))
+  (setq i 0)
+  (while (and ss (< i (sslength ss)))
+    (setq d (entget (ssname ss i)) et (cdr (assoc 0 d)))
+    (cond
+      ((= et "LINE")
+       (foreach c '(10 11)
+         (setq y (caddr (assoc c d)))
+         (if (or (null ymin) (< y ymin)) (setq ymin y))))
+      ((= et "LWPOLYLINE")
+       (foreach p d
+         (if (= (car p) 10)
+           (progn (setq y (caddr p)) (if (or (null ymin) (< y ymin)) (setq ymin y))))))
+    )
+    (setq i (1+ i))
+  )
+  ymin
+)
 
 (defun PL:SideInfo (ms reg sg yBot yTop minX maxX / cpy half ar mn mx res ok)
   ;; Tra ve (dien_tich_tho x1 x2) cua phan Region o ben sg (-1 trai, 1 phai, 0 ca hai)
@@ -769,7 +791,7 @@
                                         lyrLine lyrBnd lyrHatch lyrText drawLine drawBnd drawHatch
                                         patName patScl prefix txtH prec lblFmt numTopDown
                                         results item yBot yTop kLbl sliceReg layerReg boolRes areaRaw areaM2
-                                        yMid tx ty cent curves pls colorH colorB idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx)
+                                        yMid tx ty cent curves pls colorH colorB idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx bn bx dy)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
   (setq plObj (vlax-ename->vla-object plEnt))
   (if (/= (vla-get-Closed plObj) :vlax-true)
@@ -778,6 +800,15 @@
       nil
     )
     (progn
+      ;; Dich vung dap xuong: dinh = day BK-CORIDOR
+      (if *PL:REFY*
+        (progn
+          (vla-GetBoundingBox plObj (quote bn) (quote bx))
+          (setq dy (- *PL:REFY* (cadr (vlax-safearray->list bx))))
+          (if (> (abs dy) 1e-6)
+            (vla-Move plObj (vlax-3d-point 0.0 0.0 0.0) (vlax-3d-point 0.0 dy 0.0)))
+        )
+      )
       ;; Tao Region goc
       (setq regArr (vl-catch-all-apply 'vlax-invoke (list ms 'AddRegion (list plObj))))
       (if (or (vl-catch-all-error-p regArr) (null regArr))
@@ -1469,7 +1500,7 @@
 )
 
 ;; Phan lop tung mat cat theo Km rieng. Tra (rows temps regIdx) hoac nil neu khong co text Km
-(defun PL:RunSections (doc ms ss regIdx / secs subs k hs p rows temps hr saved0 sec)
+(defun PL:RunSections (doc ms ss regIdx / secs subs k hs p rows temps hr saved0 sec refY)
   (setq secs (PL:Sections ss))
   (if secs
     (progn
@@ -1486,8 +1517,12 @@
           (progn
             (if p (progn (PL:ApplyProfile p) (setq *PL:SAND* (nth 6 p))))
             (setq *PL:CX* (cadr sec))
+            (setq *PL:REFY* (PL:CoridorMinY (cadr sec) (caddr sec)))
+            (if *PL:REFY*
+              (prompt (strcat "\n  \U+0110\U+00E1y BK-CORIDOR: Y = " (rtos *PL:REFY* 2 2) " (\U+0111\U+1EC9nh chia l\U+1EDBp)"))
+              (prompt "\n  Kh\U+00F4ng th\U+1EA5y BK-CORIDOR, chia l\U+1EDBp theo \U+0111\U+1EC9nh hatch."))
             (setq hr (PL:ProcessHatchSS doc ms hs regIdx))
-            (setq *PL:CX* nil)
+            (setq *PL:CX* nil *PL:REFY* nil)
             (setq rows (append rows (mapcar (quote (lambda (rw) (PL:RowWithKm rw (car sec)))) (car hr))) temps (append (cadr hr) temps) regIdx (caddr hr))
           )
         )
@@ -1507,7 +1542,7 @@
   (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)))
   (setq ms  (vla-get-ModelSpace doc))
   (setq regIdx 0)
-  (setq *PL:CX* nil)
+  (setq *PL:CX* nil *PL:REFY* nil)
 
   (defun *error* (msg)
     (if (and msg (not (wcmatch (strcase msg) "*BREAK*,*CANCEL*,*EXIT*")))
@@ -1748,7 +1783,7 @@
 )
 
 (prompt "\n==================================================================")
-(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.4.3")
+(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.0")
 (prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET")
 (prompt "\n==================================================================")
 (princ)

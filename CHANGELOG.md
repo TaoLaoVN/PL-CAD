@@ -1,5 +1,8 @@
 # Nhật ký thay đổi
 
+## 2.5.0
+- Phân lớp lấy **đáy BK-CORIDOR (Y thấp nhất)** của từng mặt cắt làm đỉnh chia lớp; vùng đắp được dịch xuống theo chiều cao đắp. Nếu không thấy BK-CORIDOR thì chia theo đỉnh hatch như cũ.
+
 ## 2.4.3
 - Bỏ cột **Đáy** và **Đỉnh** (đang hiện tọa độ Y bản vẽ, không phải cao độ) khỏi bảng CAD và CSV.
 
