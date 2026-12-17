@@ -3,3 +3,5 @@ release/
 dist/
 _t.out
 *.exe
+last-result.txt
+ErrorReports/
