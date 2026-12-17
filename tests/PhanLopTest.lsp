@@ -141,7 +141,7 @@
 )
 
 ;;; ---------------------------------------------------------------------------
-(defun T:Integration ( / doc ms e rows sumA n ss s1)
+(defun T:Integration ( / doc ms e rows sumA n ss s1 secs subs r)
   (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)) ms (vla-get-ModelSpace doc))
   (PL:ClearOld)
 
@@ -242,6 +242,26 @@
   (T:Eq "Sau don dep het PL_TEXT" 0 (T:Count "PL_TEXT"))
   (T:Chk "Doi tuong khac layer con nguyen" (and (entget e) T))
   (entdel e)
+
+  ;; Nhieu mat cat (>128): khong duoc cham gioi han so tap chon cua AutoCAD
+  (setq n 0)
+  (repeat 300
+    (entmake (list '(0 . "TEXT") '(8 . "TKM") (list 10 0.0 (* n 100.0) 0.0) '(40 . 1.0)
+                   (cons 1 (strcat "Km: 8+" (itoa (+ 100 n)) ".00"))))
+    (setq n (1+ n)))
+  (setq ss (ssget "_X" '((8 . "TKM"))))
+  (setq secs (PL:Sections ss))
+  (T:Eq "Nhieu mat cat: tim du 300" 300 (length secs))
+  (setq subs (vl-catch-all-apply 'PL:SplitBySection (list ss secs)))
+  (T:Chk "Nhieu mat cat: SplitBySection khong loi" (not (vl-catch-all-error-p subs)))
+  (setq n 0)
+  (foreach sb subs
+    (setq r (vl-catch-all-apply 'PL:FillHatches (list sb)))
+    (if (vl-catch-all-error-p r) (setq n (1+ n))))
+  (T:Eq "Nhieu mat cat: FillHatches 300 lan khong loi" 0 n)
+  (setq e ss)
+  (setq n 0)
+  (repeat (sslength ss) (entdel (ssname ss n)) (setq n (1+ n)))
 )
 
 ;;; ---------------------------------------------------------------------------

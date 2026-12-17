@@ -1652,20 +1652,26 @@
 )
 
 ;;; Tim cac hatch co dien tich khop dong "S. Dap dat Cx" trong bang dien tich cua mat cat
-(defun PL:FillHatches (ss / i e d typ lbl vals txts r pt best bx v bv res ar hl ex bh bd)
-  (if ss
+(defun PL:SSToList (ss / i l)
+  ;; tap chon -> danh sach ename (tranh tao nhieu tap chon: AutoCAD gioi han so tap chon mo)
+  (if (listp ss)
+    ss
+    (progn (setq i 0) (while (< i (sslength ss)) (setq l (cons (ssname ss i) l) i (1+ i))) (reverse l))
+  )
+)
+
+(defun PL:FillHatches (ss / i e d typ lbl vals txts r pt best bx v bv res ar hl ex bh bd lst)
+  (if (and ss (setq lst (PL:SSToList ss)))
     (progn
       ;; gom toan bo text: (x y chuoi)
-      (setq i 0)
-      (while (< i (sslength ss))
-        (setq e (ssname ss i) d (entget e) typ (cdr (assoc 0 d)))
+      (foreach e lst
+        (setq d (entget e) typ (cdr (assoc 0 d)))
         (if (member typ '("TEXT" "MTEXT"))
           (progn
             (setq pt (PL:TextPos d))
             (setq txts (cons (list (car pt) (cadr pt) (cdr (assoc 1 d))) txts))
           )
         )
-        (setq i (1+ i))
       )
       ;; moi nhan "S. Dap nen duong" hoac "S. Dap dat C?" -> gia tri o cung hang, ben phai, gan nhat va la so
       (foreach lbl txts
@@ -1690,16 +1696,14 @@
       )
       (if vals
         (progn
-          (setq res (ssadd) i 0 hl nil)
-          (while (< i (sslength ss))
-            (setq e (ssname ss i))
+          (setq res (ssadd) hl nil)
+          (foreach e lst
             (if (= (cdr (assoc 0 (entget e))) "HATCH")
               (progn
                 (setq ar (vl-catch-all-apply 'vla-get-Area (list (vlax-ename->vla-object e))))
                 (if (numberp ar) (setq hl (cons (cons e ar) hl)))
               )
             )
-            (setq i (1+ i))
           )
           ;; khop chinh xac (<0.01); gia tri khong co hatch khop -> lay hatch gan nhat
           ;; (lech <= 25%) vi text bang dien tich la so lieu dung, hatch co the da bi sua
@@ -1784,10 +1788,15 @@
   )
 )
 
+(defun PL:NthSet (l n v / i r)
+  (setq i 0)
+  (foreach x l (setq r (cons (if (= i n) v x) r) i (1+ i)))
+  (reverse r)
+)
+
 ;; Chia cac text/hatch cua vung chon theo tung mat cat (moi mat cat 1 tap chon)
 (defun PL:SplitBySection (ss secs / subs i e d typ pt idx s)
-  (foreach s secs (setq subs (cons (ssadd) subs)))
-  (setq subs (reverse subs) i 0)
+  (setq subs (mapcar '(lambda (x) nil) secs) i 0)
   (while (< i (sslength ss))
     (setq e (ssname ss i) d (entget e) typ (cdr (assoc 0 d)) pt nil)
     (cond
@@ -1795,7 +1804,7 @@
       ((= typ "HATCH") (setq pt (PL:HatchCenter e)))
     )
     (if (and pt (setq idx (PL:SecIndex (car pt) (cadr pt) secs)))
-      (ssadd e (nth idx subs))
+      (setq subs (PL:NthSet subs idx (cons e (nth idx subs))))
     )
     (setq i (1+ i))
   )
@@ -1812,6 +1821,7 @@
       (foreach sec secs
         (setq *PL:CFG* saved0 *PL:SAND* nil *PL:SANDY* nil)
         (setq hs (PL:FillHatches (nth k subs)))
+        (gc)
         (setq p (PL:FindMCN (car sec)))
         (prompt (strcat "\n== Km " (rtos (car sec) 2 2) " m: "
                         (if p (nth 1 p) "ch\U+01B0a thu\U+1ED9c lo\U+1EA1i MCN, d\U+00F9ng th\U+00F4ng s\U+1ED1 h\U+1ED9p tho\U+1EA1i")
