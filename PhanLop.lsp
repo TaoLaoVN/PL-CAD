@@ -1066,7 +1066,7 @@
                                         lyrLine lyrText drawLine
                                         prefix txtH prec lblFmt numTopDown
                                         results item zBot zTop dTop dBot dMid kLbl sliceReg layerReg boolRes areaRaw areaM2
-                                        kN kI midPt tx ty cent idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx env plPts aligned maxD hasCor pntInts pntReg iv subReg baseArea layerSum halfL halfR)
+                                        midPt tx ty cent idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx env plPts aligned maxD hasCor pntInts pntReg iv subReg baseArea layerSum halfL halfR)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
   (setq plObj (vlax-ename->vla-object plEnt))
   (if (/= (vla-get-Closed plObj) :vlax-true)
@@ -1178,11 +1178,7 @@
                   dTop (- maxD zTop)
                   dBot (- maxD zBot)
             )
-            (if (= (PL:GetCfg "num_per_k") 1)
-              (setq kN (length (vl-remove-if-not '(lambda (it) (equal (nth 2 it) kLbl)) intervals))
-                    kI (length (vl-remove-if-not '(lambda (it) (equal (nth 2 it) kLbl)) (PL:TakeN intervals idx)))
-                    idxNum (if numTopDown (1+ (- kN kI)) kI))
-              (setq idxNum (if numTopDown (1+ (- totalLayers idx)) idx)))
+            (setq idxNum (PL:LayerIdx intervals idx (= (PL:GetCfg "num_per_k") 1) numTopDown))
             (setq idxStr (itoa idxNum))
 
             ;; Cat Region bang dai song song bien env giua do sau dTop va dBot
@@ -1947,6 +1943,17 @@
     )
   )
 )
+
+;;; So thu tu lop thu idx (1..n): perK = danh so rieng theo tung loai K, topDown = tu tren xuong
+(defun PL:LayerIdx (intervals idx perK topDown / k same n i)
+  (if perK
+    (progn
+      (setq k (nth 2 (nth (1- idx) intervals)))
+      (setq same (vl-remove-if-not '(lambda (it) (equal (nth 2 it) k)) intervals))
+      (setq n (length same))
+      (setq i (length (vl-remove-if-not '(lambda (it) (equal (nth 2 it) k)) (PL:TakeN intervals idx))))
+      (if topDown (1+ (- n i)) i))
+    (if topDown (1+ (- (length intervals) idx)) idx)))
 
 ;;; N phan tu dau cua danh sach
 (defun PL:TakeN (l n / r)

@@ -94,6 +94,12 @@
   (T:Eq "LayerTopElev thieu tim -> nil" nil (PL:LayerTopElev (list (list 0.0 103.0) (list 20.0 103.0)) 0.5 nil 1 2.0 1.0))
   (setq *PL:MSS* nil)
   (T:Eq "LayerTopElev thieu MSS -> nil" nil (PL:LayerTopElev (list (list 0.0 103.0) (list 20.0 103.0)) 0.5 10.0 1 2.0 1.0))
+  ;; Danh so lop rieng theo tung loai do chat
+  (setq r (list (list 0 1 "K95") (list 1 2 "K95") (list 2 3 "K95") (list 3 4 "K98") (list 4 5 "K98")))
+  (T:Eq "LayerIdx mac dinh" '(1 2 3 4 5) (mapcar '(lambda (i) (PL:LayerIdx r i nil nil)) '(1 2 3 4 5)))
+  (T:Eq "LayerIdx tren xuong" '(5 4 3 2 1) (mapcar '(lambda (i) (PL:LayerIdx r i nil T)) '(1 2 3 4 5)))
+  (T:Eq "LayerIdx theo K" '(1 2 3 1 2) (mapcar '(lambda (i) (PL:LayerIdx r i T nil)) '(1 2 3 4 5)))
+  (T:Eq "LayerIdx theo K + tren xuong" '(3 2 1 2 1) (mapcar '(lambda (i) (PL:LayerIdx r i T T)) '(1 2 3 4 5)))
   ;; Loc theo ben
   (setq r (list (list 0 0 0 0 0 0 1.0 0 "Tr\U+00E1i") (list 0 0 0 0 0 0 2.0 0 "Ph\U+1EA3i") (list 0 0 0 0 0 0 3.0 0 "")))
   (T:Eq "FilterSide 0 = tat ca" 3 (length (PL:FilterSide r 0)))
@@ -178,7 +184,7 @@
 )
 
 ;;; ---------------------------------------------------------------------------
-(defun T:Integration ( / doc ms e rows sumA n ss s1 secs subs r)
+(defun T:Integration ( / doc ms e rows sumA n ss s1 secs subs r e2 e3 e4)
   (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)) ms (vla-get-ModelSpace doc))
   (PL:ClearOld)
 
@@ -279,6 +285,16 @@
   (T:Eq "Sau don dep het PL_TEXT" 0 (T:Count "PL_TEXT"))
   (T:Chk "Doi tuong khac layer con nguyen" (and (entget e) T))
   (entdel e)
+
+  ;; MssBaseY: canh tren 3DFACE ngay duoi text MSS
+  (setq e (entmakex (list '(0 . "3DFACE") '(8 . "TMSS") (list 10 0.0 5000.0 0.0) (list 11 60.0 5000.0 0.0) (list 12 60.0 5001.6 0.0) (list 13 0.0 5001.6 0.0))))
+  (setq e2 (entmakex (list '(0 . "3DFACE") '(8 . "TMSS") (list 10 0.0 5001.6 0.0) (list 11 60.0 5001.6 0.0) (list 12 60.0 5003.0 0.0) (list 13 0.0 5003.0 0.0))))
+  (command "_.zoom" "_w" '(-10.0 4990.0) '(70.0 5010.0))
+  (setq e3 (entmakex (list '(0 . "TEXT") '(8 . "TMSS") (list 10 1.0 5001.66 0.0) '(40 . 0.5) '(1 . "MSS: +9.00"))))
+  (T:Near "MssBaseY lay canh tren 3DFACE duoi text" 5001.6 (PL:MssBaseY (entget e3)) 1e-9)
+  (setq e4 (entmakex (list '(0 . "TEXT") '(8 . "TMSS") (list 10 500.0 9000.0 0.0) '(40 . 0.5) '(1 . "MSS: +9.00"))))
+  (T:Near "MssBaseY khong co 3DFACE -> Y text" 9000.0 (PL:MssBaseY (entget e4)) 1e-9)
+  (foreach x (list e e2 e3 e4) (if x (entdel x)))
 
   ;; Nhieu mat cat (>128): khong duoc cham gioi han so tap chon cua AutoCAD
   (setq n 0)
