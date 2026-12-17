@@ -1,5 +1,8 @@
 # Nhật ký thay đổi
 
+## 2.5.2
+- Phạm vi phân lớp = hợp bề rộng X của các dim PNT-CUT / PNT-FILL / PNT-XLMDC của mặt cắt; chỉ quét BK-CORIDOR trong phạm vi này (bỏ qua phần vỉa hè). Không có dim thì dùng bề rộng vùng đắp.
+
 ## 2.5.1
 - Phạm vi quét BK-CORIDOR giới hạn theo từng vùng đắp (bề rộng X của hatch, mở rộng theo dim layer PNT-FILL* chồng lên vùng đó), không quét cả mặt cắt nữa.
 
