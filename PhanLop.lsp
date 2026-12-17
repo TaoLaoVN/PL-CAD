@@ -50,8 +50,12 @@
   )
 )
 
-(defun PL:GetCfg (key)
-  (cdr (assoc key *PL:CFG*))
+(defun PL:GetCfg (key / it)
+  ;; Khoa chua co trong *PL:CFG* (nap lai ban moi trong cung phien) -> lay gia tri mac dinh
+  (if (setq it (assoc key *PL:CFG*))
+    (cdr it)
+    (cdr (assoc key (PL:DefaultConfig)))
+  )
 )
 
 (defun PL:SetCfg (key val)
@@ -1243,14 +1247,32 @@
 ;;; ----------------------------------------------------------------------------
 ;;; 7. CHEN BANG THONG KE CAD & XUAT FILE CSV
 ;;; ----------------------------------------------------------------------------
-(defun PL:FmtKm (km / k m s)
-  (setq k (fix (/ km 1000.0)) m (- km (* k 1000.0)) s (rtos m 2 2))
-  (while (< (strlen s) 6) (setq s (strcat "0" s)))
-  (strcat (itoa k) "+" s)
+(defun PL:FmtKm (km / k c ip fp)
+  ;; Khong dung rtos de co dinh 2 chu so le (DIMZIN co the cat so 0 cuoi: "340.00" -> "340")
+  (setq c (fix (+ 0.5 (* 100.0 (- km (* 1000.0 (fix (/ km 1000.0))))))))
+  (setq k (fix (/ km 1000.0)))
+  (if (>= c 100000) (setq c (- c 100000) k (1+ k)))
+  (setq ip (itoa (/ c 100)) fp (itoa (rem c 100)))
+  (while (< (strlen ip) 3) (setq ip (strcat "0" ip)))
+  (while (< (strlen fp) 2) (setq fp (strcat "0" fp)))
+  (strcat (itoa k) "+" ip "." fp)
 )
 
 (defun PL:RowKm (row)
   (if (and (nth 7 row) (numberp (nth 7 row))) (PL:FmtKm (nth 7 row)) "")
+)
+
+;;; Chuoi ly trinh cua cac dong: "Km 8+000.00 ~ 8+340.00" (hoac 1 Km); "" neu khong co Km
+(defun PL:KmRangeStr (rows / kms lo hi)
+  (setq kms (vl-remove-if-not 'numberp (mapcar '(lambda (r) (nth 7 r)) rows)))
+  (if kms
+    (progn
+      (setq lo (apply 'min kms) hi (apply 'max kms))
+      (if (< (- hi lo) 0.005)
+        (strcat "Km " (PL:FmtKm lo))
+        (strcat "Km " (PL:FmtKm lo) " ~ " (PL:FmtKm hi))))
+    ""
+  )
 )
 
 (defun PL:InsertCADTable (doc ms pt allRows prec txtH / lyrTbl nRows nCols rowH colW tbl r row sumArea stt hdr wid c cells)
@@ -1275,7 +1297,9 @@
       (setq c 0)
       (foreach w wid (vla-SetColumnWidth tbl c (* txtH w)) (setq c (1+ c)))
 
-      (vla-SetText tbl 0 0 "B\U+1EA2NG TH\U+1ED0NG K\U+00CA PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP")
+      (vla-SetText tbl 0 0
+        (strcat "B\U+1EA2NG TH\U+1ED0NG K\U+00CA PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP"
+                (if (/= (PL:KmRangeStr allRows) "") (strcat " - " (PL:KmRangeStr allRows)) "")))
       (vla-SetCellTextHeight tbl 0 0 (* txtH 1.25))
 
       (setq c 0)

@@ -72,6 +72,15 @@
   (T:Eq "CheckCivil: gia tri nho lech <0.01 m2 khong canh bao" 0 (PL:CheckCivil 8020.0))
   (setq *PL:CIVIL* nil)
   (T:Eq "CheckCivil: khong co so lieu Civil" 0 (PL:CheckCivil 8340.0))
+  ;; Cau hinh cu thieu khoa moi -> lay mac dinh
+  (setq r *PL:CFG* *PL:CFG* (vl-remove (assoc "out_side" *PL:CFG*) *PL:CFG*))
+  (T:Eq "GetCfg thieu khoa -> mac dinh" 0 (PL:GetCfg "out_side"))
+  (setq *PL:CFG* r)
+  ;; Chuoi ly trinh tieu de bang
+  (setq r (list (list 0 0 0 0 0 0 1.0 8340.0) (list 0 0 0 0 0 0 1.0 8000.0) (list 0 0 0 0 0 0 1.0 8027.95)))
+  (T:Eq "KmRangeStr nhieu Km" "Km 8+000.00 ~ 8+340.00" (PL:KmRangeStr r))
+  (T:Eq "KmRangeStr 1 Km" "Km 8+027.95" (PL:KmRangeStr (list (nth 2 r))))
+  (T:Eq "KmRangeStr khong co Km" "" (PL:KmRangeStr (list (list 0 0 0 0 0 0 1.0 nil))))
   ;; Loc theo ben
   (setq r (list (list 0 0 0 0 0 0 1.0 0 "Tr\U+00E1i") (list 0 0 0 0 0 0 2.0 0 "Ph\U+1EA3i") (list 0 0 0 0 0 0 3.0 0 "")))
   (T:Eq "FilterSide 0 = tat ca" 3 (length (PL:FilterSide r 0)))

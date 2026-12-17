@@ -2,6 +2,8 @@
 
 ## Chua phat hanh
 
+- Tieu de bang thong ke CAD them ly trinh cua doan duoc xuat (Km a ~ b).
+
 - Tuy chon "Xuat bang/CSV": ca hai ben / chi ben Trai / chi ben Phai (loc bang CAD, CSV va tong ket).
 
 - Doi chieu Civil: so sanh tung hatch voi tung dong text (canh bao khi lech >1% hoac thieu hatch), thay cho so sanh tong cac lop.
