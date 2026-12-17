@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.7
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.8
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -143,7 +143,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.7\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.8\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -987,7 +987,7 @@
       nil
     )
     (progn
-      ;; 2.5.7: tim bien duoi BK-CORIDOR trong pham vi dim PNT-FILL, keo dinh vung dap len do
+      ;; 2.5.8: tim bien duoi BK-CORIDOR trong pham vi dim PNT-FILL, keo dinh vung dap len do
       (setq envPl nil)
       (if *PL:SEC*
         (progn
@@ -1049,7 +1049,7 @@
           (setq drawLine   (= (PL:GetCfg "draw_line") 1))
           (setq drawBnd    (= (PL:GetCfg "draw_bnd") 1))
           (setq drawHatch  (= (PL:GetCfg "draw_hatch") 1))
-          (setq drawBnd nil drawHatch nil)  ;; 2.5.7: chi ke duong chia lop
+          (setq drawBnd nil drawHatch nil)  ;; 2.5.8: chi ke duong chia lop
           (setq patName    (nth (PL:GetCfg "hatch_pat") '("ANSI31" "ANSI37" "SOLID" "NET")))
           (setq patScl     (* (PL:GetCfg "hatch_scl") unitScale))
           (setq prefix     (PL:GetCfg "prefix"))
@@ -1745,11 +1745,26 @@
 ;;; ----------------------------------------------------------------------------
 ;;; 8. HAM THUC THI CHINH & CAC LENH TAT
 ;;; ----------------------------------------------------------------------------
+(defun PL:ClearOld (/ ss i n)
+  ;; xoa cac thanh phan cu do tool tao (cac layer PL_*)
+  (setq n 0 ss (ssget "_X" '((8 . "PL_DUONG_CHIA,PL_BOUNDARY,PL_HATCH,PL_TEXT,PL_BANG_THONG_KE"))))
+  (if ss
+    (progn
+      (setq i 0)
+      (while (< i (sslength ss))
+        (if (not (vl-catch-all-error-p (vl-catch-all-apply 'entdel (list (ssname ss i)))))
+          (setq n (1+ n)))
+        (setq i (1+ i)))))
+  (if (> n 0) (prompt (strcat "\n[Don dep] Da xoa " (itoa n) " doi tuong cu cua tool (layer PL_*).")))
+  n
+)
+
 (defun PL:RunCore (/ sr hs hr doc ms ss i ent allRows res pt insPt sumArea prec txtH tempPlines regIdx last0 e *error*)
   (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)))
   (setq ms  (vla-get-ModelSpace doc))
   (setq regIdx 0)
   (setq *PL:CX* nil *PL:SEC* nil)
+  (PL:ClearOld)
 
   (defun *error* (msg)
     (if (and msg (not (wcmatch (strcase msg) "*BREAK*,*CANCEL*,*EXIT*")))
@@ -1990,7 +2005,7 @@
 )
 
 (prompt "\n==================================================================")
-(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.7")
+(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.8")
 (prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET")
 (prompt "\n==================================================================")
 (princ)

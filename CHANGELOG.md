@@ -1,5 +1,8 @@
 # Nhật ký thay đổi
 
+## 2.5.8
+- Truoc khi chay, tu dong xoa cac doi tuong cu do tool tao (layer PL_DUONG_CHIA, PL_BOUNDARY, PL_HATCH, PL_TEXT, PL_BANG_THONG_KE).
+
 ## 2.5.7
 - Duong chia lop (PL_DUONG_CHIA) duoc keo dai ra 2 ben va cat tai giao diem voi bien vung dap.
 
