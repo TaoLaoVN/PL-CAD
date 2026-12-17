@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.3
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.4
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -143,7 +143,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.3\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.4\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -743,9 +743,9 @@
   (if r1 (list r1 r2))
 )
 
-(defun PL:CoridorMinY (kx ky x1 x2 / ss i d y ymin et p)
+(defun PL:CoridorMinY (x1 x2 yLo yHi / ss i d y ymin et p)
   ;; Y thap nhat cua cac duong BK-CORIDOR (ket cau ao duong) trong mat cat
-  (setq ss (ssget "_C" (list (- x1 0.3) (- ky 13.0)) (list (+ x2 0.3) (- ky 0.5)) '((8 . "BK-CORIDOR"))))
+  (setq ss (ssget "_C" (list (- x1 0.3) yLo) (list (+ x2 0.3) yHi) '((8 . "BK-CORIDOR"))))
   (setq i 0)
   (while (and ss (< i (sslength ss)))
     (setq d (entget (ssname ss i)) et (cdr (assoc 0 d)))
@@ -754,11 +754,11 @@
        (foreach c '(10 11)
          (if (and (>= (cadr (assoc c d)) (- x1 0.01)) (<= (cadr (assoc c d)) (+ x2 0.01)))
            (progn (setq y (caddr (assoc c d)))
-             (if (or (null ymin) (< y ymin)) (setq ymin y))))))
+             (if (and (>= y yLo) (or (null ymin) (< y ymin))) (setq ymin y))))))
       ((= et "LWPOLYLINE")
        (foreach p d
          (if (and (= (car p) 10) (>= (cadr p) (- x1 0.01)) (<= (cadr p) (+ x2 0.01)))
-           (progn (setq y (caddr p)) (if (or (null ymin) (< y ymin)) (setq ymin y))))))
+           (progn (setq y (caddr p)) (if (and (>= y yLo) (or (null ymin) (< y ymin))) (setq ymin y))))))
     )
     (setq i (1+ i))
   )
@@ -825,7 +825,7 @@
                                         lyrLine lyrBnd lyrHatch lyrText drawLine drawBnd drawHatch
                                         patName patScl prefix txtH prec lblFmt numTopDown
                                         results item yBot yTop kLbl sliceReg layerReg boolRes areaRaw areaM2
-                                        yMid tx ty cent curves pls colorH colorB idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx bn bx dy bnl bxl rng ry)
+                                        yMid tx ty cent curves pls colorH colorB idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx bn bx dy bnl bxl rng ry cl ym k nc)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
   (setq plObj (vlax-ename->vla-object plEnt))
   (if (/= (vla-get-Closed plObj) :vlax-true)
@@ -834,7 +834,29 @@
       nil
     )
     (progn
-      ;; 2.5.3: chia lop tai vi tri vung dap that (khong dich)
+      ;; 2.5.4: keo dinh vung dap len toi day BK-CORIDOR ngay phia tren
+      (if *PL:SEC*
+        (progn
+          (vla-GetBoundingBox plObj (quote bn) (quote bx))
+          (setq bnl (vlax-safearray->list bn) bxl (vlax-safearray->list bx))
+          (setq ry (PL:CoridorMinY (car bnl) (car bxl) (- (cadr bxl) 0.005) (+ (cadr bxl) 4.0)))
+          (if (and ry (> (- ry (cadr bxl)) 0.001))
+            (progn
+              (setq cl (vlax-safearray->list (vlax-variant-value (vla-get-Coordinates plObj))))
+              (setq ym (/ (+ (cadr bnl) (cadr bxl)) 2.0) k 0 nc nil)
+              (while cl
+                (setq nc (append nc (list (car cl) (if (> (cadr cl) ym) ry (cadr cl)))))
+                (setq cl (cddr cl))
+              )
+              (vla-put-Coordinates plObj (vlax-make-variant
+                (vlax-safearray-fill (vlax-make-safearray vlax-vbdouble (cons 0 (1- (length nc)))) nc)))
+              (prompt (strcat "\n  Keo dap len day BK-CORIDOR Y = " (rtos ry 2 2)
+                              " (cao them " (rtos (- ry (cadr bxl)) 2 2) ")"))
+            )
+            (prompt "\n  Khong thay BK-CORIDOR phia tren vung dap, giu nguyen hinh.")
+          )
+        )
+      )
       ;; Tao Region goc
       (setq regArr (vl-catch-all-apply 'vlax-invoke (list ms 'AddRegion (list plObj))))
       (if (or (vl-catch-all-error-p regArr) (null regArr))
@@ -1806,7 +1828,7 @@
 )
 
 (prompt "\n==================================================================")
-(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.3")
+(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.4")
 (prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET")
 (prompt "\n==================================================================")
 (princ)

@@ -1,5 +1,8 @@
 # Nhật ký thay đổi
 
+## 2.5.4
+- Vung dap duoc keo dinh len toi day BK-CORIDOR ngay phia tren (trong X cua vung dap, cao toi da 4 m), roi moi chia lop tai cho do.
+
 ## 2.5.3
 - Chia lop ngay tai vi tri vung dap that, khong dich xuong day BK-CORIDOR nua (ket qua nam tren cac layer rieng PL_*).
 

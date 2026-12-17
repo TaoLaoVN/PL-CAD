@@ -9,7 +9,7 @@ Bộ công cụ gồm:
 ## 1. Cài đặt
 
 **Cách khuyến nghị (bản cài):**
-1. Đóng AutoCAD, chạy `PhanLop-Setup-2.5.3.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
+1. Đóng AutoCAD, chạy `PhanLop-Setup-2.5.4.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
 2. Mở lại AutoCAD: tab **Phân Lớp** xuất hiện trên Ribbon, LISP tự nạp mỗi lần khởi động. Không cần `APPLOAD`, không cần nhớ lệnh.
 
 **Gỡ cài đặt:** Settings → Apps → *PhanLop* → Uninstall (hoặc xóa thư mục `%APPDATA%\Autodesk\ApplicationPlugins\PhanLop.bundle`).
@@ -78,7 +78,7 @@ Dùng cho bản vẽ MCN lớn: chọn các Hatch đắp đất đã có, công 
 - Mã nguồn là LISP dạng văn bản (không biên dịch/mã hóa).
 - Chưa kiểm thử rộng trên nhiều bản AutoCAD và nhiều bản vẽ thực tế; hãy kiểm tra kết quả trước khi dùng cho hồ sơ chính thức.
 
-## MCN điển hình (từ bản 2.5.3)
+## MCN điển hình (từ bản 2.5.4)
 Trong hộp thoại, ô **MCN điển hình** có các lựa chọn:
 - **Tự động theo Km**: khi quét chọn vùng đắp (Polyline hoặc Hatch), quét thêm cả text ghi lý trình (ví dụ `Km9+640` hoặc `9+640,50`). Plugin đọc Km, tra loại MCN rồi áp dụng lớp 0,2 m, K98 20 cm trên cùng. Loại 3 sẽ hỏi điểm ranh giới cát/đất để chia lớp cát K90.
 - **Loại 1-5, Siêu cao 1-2**: chọn tay, các ô thông số tự điền.
