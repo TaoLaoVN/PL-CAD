@@ -63,6 +63,13 @@
 
 ;;; ---------------------------------------------------------------------------
 (defun T:UnitTests ( / env r ivs z)
+  ;; Doi chieu text Civil: lech tong >1% va hatch lech -> 2 canh bao; khop -> 0
+  (setq *PL:CIVIL* (list 10.0 (list (list 5.0 5.6))))
+  (T:Eq "CheckCivil: 2 canh bao khi lech" 2 (PL:CheckCivil 8340.0 (list (list 0 0 0 0 0 0 9.0))))
+  (setq *PL:CIVIL* (list 10.0 nil))
+  (T:Eq "CheckCivil: khop thi khong canh bao" 0 (PL:CheckCivil 8340.0 (list (list 0 0 0 0 0 0 10.05))))
+  (setq *PL:CIVIL* nil)
+  (T:Eq "CheckCivil: khong co so lieu Civil" 0 (PL:CheckCivil 8340.0 (list (list 0 0 0 0 0 0 9.0))))
   ;; Ly trinh
   (T:Near "ParseKm 7+255.06" 7255.06 (PL:ParseKm "7+255.06") 0.000001)
   (T:Near "ParseKm Km7+255,06" 7255.06 (PL:ParseKm "Km7+255,06") 0.000001)

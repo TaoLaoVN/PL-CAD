@@ -1660,7 +1660,8 @@
   )
 )
 
-(defun PL:FillHatches (ss / i e d typ lbl vals txts r pt best bx v bv res ar hl ex bh bd lst)
+(defun PL:FillHatches (ss / i e d typ lbl vals txts r pt best bx v bv res ar hl ex bh bd lst vc vn fb)
+  (setq *PL:CIVIL* nil)
   (if (and ss (setq lst (PL:SSToList ss)))
     (progn
       ;; gom toan bo text: (x y chuoi)
@@ -1689,7 +1690,12 @@
               )
             )
             (if (and best bv (> bv 0.005))
-              (setq vals (cons bv vals))
+              (progn
+                (setq vals (cons bv vals))
+                (if (wcmatch (strcase (caddr lbl)) "S. *P N*N*")
+                  (setq vn (cons bv vn))
+                  (setq vc (cons bv vc)))
+              )
             )
           )
         )
@@ -1719,10 +1725,12 @@
                            (<= (abs (- v (cdr h))) (* 0.25 v))
                            (not (ssmemb (car h) res)))
                     (setq bh h bd (abs (- v (cdr h))))))
-                (if bh (ssadd (car bh) res))
+                (if bh (progn (ssadd (car bh) res) (setq fb (cons (list v (cdr bh)) fb))))
               )
             )
           )
+          ;; tong so lieu Civil de doi chieu: uu tien cac dong "Dap dat Cx", neu khong co thi "Dap nen duong"
+          (setq *PL:CIVIL* (list (apply '+ (if vc vc vn)) fb))
           (if (> (sslength res) 0) res nil)
         )
         nil
@@ -1733,6 +1741,25 @@
 )
 
 ;;; ----------------------------------------------------------------------------
+;;; Doi chieu tong dien tich cac lop voi so lieu bang dien tich Civil (*PL:CIVIL* tu PL:FillHatches)
+(defun PL:CheckCivil (km rows / ref sum f dv n r)
+  (setq n 0)
+  (if (and *PL:CIVIL* rows)
+    (progn
+      (setq ref (car *PL:CIVIL*) sum 0.0)
+      (foreach r rows (setq sum (+ sum (nth 6 r))))
+      (foreach f (cadr *PL:CIVIL*)
+        (setq dv (* 100.0 (/ (abs (- (cadr f) (car f))) (car f))))
+        (prompt (strcat (progn (setq n (1+ n)) "\n[C\U+1EA3nh b\U+00E1o] Km ") (rtos km 2 2) ": hatch l\U+1EC7ch " (rtos dv 2 1)
+                        "% so v\U+1EDBi text Civil (text " (rtos (car f) 2 2) " m2, hatch " (rtos (cadr f) 2 2) " m2).")))
+      (if (and ref (> ref 0.005) (> (abs (- sum ref)) (* 0.01 ref)))
+        (prompt (strcat (progn (setq n (1+ n)) "\n[C\U+1EA3nh b\U+00E1o] Km ") (rtos km 2 2) ": t\U+1ED5ng c\U+00E1c l\U+1EDBp " (rtos sum 2 2)
+                        " m2 l\U+1EC7ch " (rtos (* 100.0 (/ (abs (- sum ref)) ref)) 2 1) "% so v\U+1EDBi text Civil " (rtos ref 2 2) " m2.")))
+    )
+  )
+  n
+)
+
 ;;; NHIEU MAT CAT: moi mat cat co text "Km: 8+027.95" rieng -> loai MCN rieng
 ;;; ----------------------------------------------------------------------------
 (defun PL:Sections (ss / i e d km pt res dup r)
@@ -1833,6 +1860,7 @@
             (setq *PL:SEC* (list (cadr sec) (caddr sec)))
             (setq hr (PL:ProcessHatchSS doc ms hs regIdx))
             (setq *PL:CX* nil *PL:SEC* nil)
+            (PL:CheckCivil (car sec) (car hr))
             (setq rows (append rows (mapcar (quote (lambda (rw) (PL:RowWithKm rw (car sec)))) (car hr))) temps (append (cadr hr) temps) regIdx (caddr hr))
           )
         )
