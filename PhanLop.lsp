@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.6
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.7
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -143,7 +143,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.6\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.7\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -841,8 +841,60 @@
   )
 )
 
-(defun PL:DrawOffsetLine (envPl dist lyr / r o mnE mnO mn mx)
-  ;; offset envPl xuong duoi dist, dat layer lyr
+(defun PL:PutCoords (o lst)
+  (vla-put-Coordinates o (vlax-make-variant
+    (vlax-safearray-fill (vlax-make-safearray vlax-vbdouble (cons 0 (1- (length lst)))) lst)))
+)
+
+(defun PL:ExtendClip (o plObj / p cl pts n p0 p1 pn pm L dx dy d r iv il xs xl xr yl yr out)
+  ;; keo dai 2 dau polyline o ra xa, roi cat lai tai giao diem ngoai cung voi plObj (2 ben)
+  (setq cl (vlax-safearray->list (vlax-variant-value (vla-get-Coordinates o))))
+  (while cl (setq pts (append pts (list (list (car cl) (cadr cl)))) cl (cddr cl)))
+  (setq n (length pts))
+  (if (>= n 2)
+    (progn
+      (setq L 50.0)
+      (setq p0 (car pts) p1 (cadr pts) pm (nth (- n 2) pts) pn (last pts))
+      (setq dx (- (car p0) (car p1)) dy (- (cadr p0) (cadr p1)) d (sqrt (+ (* dx dx) (* dy dy))))
+      (if (> d 1e-9)
+        (setq pts (cons (list (+ (car p0) (* L (/ dx d))) (+ (cadr p0) (* L (/ dy d)))) pts)))
+      (setq dx (- (car pn) (car pm)) dy (- (cadr pn) (cadr pm)) d (sqrt (+ (* dx dx) (* dy dy))))
+      (if (> d 1e-9)
+        (setq pts (append pts (list (list (+ (car pn) (* L (/ dx d))) (+ (cadr pn) (* L (/ dy d))))))))
+      (setq cl nil)
+      (foreach p pts (setq cl (append cl (list (car p) (cadr p)))))
+      (PL:PutCoords o cl)
+      (setq r (vl-catch-all-apply 'vla-IntersectWith (list o plObj 0)))
+      (setq il nil)
+      (if (not (vl-catch-all-error-p r))
+        (progn
+          (setq iv (vl-catch-all-apply 'vlax-safearray->list (list (vlax-variant-value r))))
+          (if (not (vl-catch-all-error-p iv))
+            (while (>= (length iv) 3)
+              (setq il (cons (list (car iv) (cadr iv)) il) iv (cdddr iv))))))
+      (if (>= (length il) 2)
+        (progn
+          (setq il (vl-sort il '(lambda (a b) (< (car a) (car b)))))
+          (setq xl (car (car il)) yl (cadr (car il)) xr (car (last il)) yr (cadr (last il)))
+          (setq out (list (list xl yl)))
+          (foreach p pts (if (and (> (car p) (+ xl 1e-6)) (< (car p) (- xr 1e-6))) (setq out (append out (list p)))))
+          (setq out (append out (list (list xr yr))))
+          (setq cl nil)
+          (foreach p out (setq cl (append cl (list (car p) (cadr p)))))
+          (PL:PutCoords o cl))
+        ;; khong giao duoc: tra ve dang goc chua keo dai
+        (progn
+          (setq pts (cdr pts) pts (reverse (cdr (reverse pts))))
+          (setq cl nil)
+          (foreach p pts (setq cl (append cl (list (car p) (cadr p)))))
+          (PL:PutCoords o cl)))
+    )
+  )
+  o
+)
+
+(defun PL:DrawOffsetLine (envPl dist lyr plObj / r o mnE mnO mn mx)
+  ;; offset envPl xuong duoi dist, dat layer lyr, keo dai/cat theo 2 ben plObj
   (vla-GetBoundingBox envPl 'mn 'mx)
   (setq mnE (cadr (vlax-safearray->list mn)))
   (setq r (vl-catch-all-apply 'vla-Offset (list envPl dist)))
@@ -852,14 +904,17 @@
       (vla-GetBoundingBox o 'mn 'mx)
       (setq mnO (cadr (vlax-safearray->list mn)))
       (if (> mnO (+ mnE 1e-6))
-        ;; offset len tren -> lam lai theo huong nguoc
         (progn
           (vla-Delete o)
           (setq r (vl-catch-all-apply 'vla-Offset (list envPl (- dist))))
           (if (not (vl-catch-all-error-p r))
             (setq o (car (vlax-safearray->list (vlax-variant-value r))))
             (setq o nil))))
-      (if o (vla-put-Layer o lyr))
+      (if o
+        (progn
+          (vla-put-Layer o lyr)
+          (setq r (vl-catch-all-apply 'PL:ExtendClip (list o plObj)))
+          (if (vl-catch-all-error-p r) (prompt "\n  [Canh bao] Khong keo dai duoc duong chia."))))
       o))
 )
 
@@ -932,7 +987,7 @@
       nil
     )
     (progn
-      ;; 2.5.6: tim bien duoi BK-CORIDOR trong pham vi dim PNT-FILL, keo dinh vung dap len do
+      ;; 2.5.7: tim bien duoi BK-CORIDOR trong pham vi dim PNT-FILL, keo dinh vung dap len do
       (setq envPl nil)
       (if *PL:SEC*
         (progn
@@ -994,7 +1049,7 @@
           (setq drawLine   (= (PL:GetCfg "draw_line") 1))
           (setq drawBnd    (= (PL:GetCfg "draw_bnd") 1))
           (setq drawHatch  (= (PL:GetCfg "draw_hatch") 1))
-          (setq drawBnd nil drawHatch nil)  ;; 2.5.6: chi ke duong chia lop
+          (setq drawBnd nil drawHatch nil)  ;; 2.5.7: chi ke duong chia lop
           (setq patName    (nth (PL:GetCfg "hatch_pat") '("ANSI31" "ANSI37" "SOLID" "NET")))
           (setq patScl     (* (PL:GetCfg "hatch_scl") unitScale))
           (setq prefix     (PL:GetCfg "prefix"))
@@ -1055,7 +1110,7 @@
                 ;; Ve duong chia ngang tai yTop (tru dinh cao nhat)
                 (if (and drawLine (< yTop (- maxY 1e-6)))
                   (if envPl
-                    (PL:DrawOffsetLine envPl (- maxY yTop) lyrLine)
+                    (PL:DrawOffsetLine envPl (- maxY yTop) lyrLine plObj)
                     (PL:DrawHorizontalCutLines ms plObj (- minX 10.0) (+ maxX 10.0) yTop lyrLine))
                 )
 
@@ -1935,7 +1990,7 @@
 )
 
 (prompt "\n==================================================================")
-(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.6")
+(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.7")
 (prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET")
 (prompt "\n==================================================================")
 (princ)

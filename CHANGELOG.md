@@ -1,5 +1,8 @@
 # Nhật ký thay đổi
 
+## 2.5.7
+- Duong chia lop (PL_DUONG_CHIA) duoc keo dai ra 2 ben va cat tai giao diem voi bien vung dap.
+
 ## 2.5.6
 - Khong ve vung kin/hatch nua, chi ke duong chia lop: offset bien duoi BK-CORIDOR (trong pham vi dim PNT-FILL) xuong theo be day tung lop, duong ke song song voi duong coridor.
 - Neu khong thay BK-CORIDOR thi ke duong ngang nhu cu.
