@@ -1,5 +1,8 @@
 # Nhật ký thay đổi
 
+## 2.5.5
+- Tim day BK-CORIDOR bang cach cat tung doan theo dai X cua vung dap (khong chi xet diem dau cuoi), sua loi 'khong thay BK-CORIDOR'.
+
 ## 2.5.4
 - Vung dap duoc keo dinh len toi day BK-CORIDOR ngay phia tren (trong X cua vung dap, cao toi da 4 m), roi moi chia lop tai cho do.
 

@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.4
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.5.5
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -143,7 +143,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.4\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.5.5\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -743,22 +743,39 @@
   (if r1 (list r1 r2))
 )
 
-(defun PL:CoridorMinY (x1 x2 yLo yHi / ss i d y ymin et p)
-  ;; Y thap nhat cua cac duong BK-CORIDOR (ket cau ao duong) trong mat cat
+(defun PL:SegClipY (p q x1 x2 yLo / xa xb ya yb t0 t1 r)
+  ;; cac Y cua doan p-q sau khi cat theo X trong [x1,x2], chi lay Y >= yLo
+  (setq xa (car p) ya (cadr p) xb (car q) yb (cadr q))
+  (cond
+    ((< (abs (- xa xb)) 1e-9)
+     (if (and (>= xa x1) (<= xa x2))
+       (setq r (list ya yb))))
+    (T
+     (setq t0 (/ (- x1 xa) (- xb xa)) t1 (/ (- x2 xa) (- xb xa)))
+     (if (> t0 t1) (setq t0 (+ t0 t1) t1 (- t0 t1) t0 (- t0 t1)))
+     (setq t0 (max t0 0.0) t1 (min t1 1.0))
+     (if (<= t0 t1)
+       (setq r (list (+ ya (* t0 (- yb ya))) (+ ya (* t1 (- yb ya))))))))
+  (vl-remove-if '(lambda (v) (< v yLo)) r)
+)
+
+(defun PL:CoridorMinY (x1 x2 yLo yHi / ss i d et pts ymin ys y p)
+  ;; Y thap nhat (>= yLo) cua cac duong BK-CORIDOR trong dai X [x1,x2]
   (setq ss (ssget "_C" (list (- x1 0.3) yLo) (list (+ x2 0.3) yHi) '((8 . "BK-CORIDOR"))))
   (setq i 0)
   (while (and ss (< i (sslength ss)))
-    (setq d (entget (ssname ss i)) et (cdr (assoc 0 d)))
+    (setq d (entget (ssname ss i)) et (cdr (assoc 0 d)) pts nil)
     (cond
       ((= et "LINE")
-       (foreach c '(10 11)
-         (if (and (>= (cadr (assoc c d)) (- x1 0.01)) (<= (cadr (assoc c d)) (+ x2 0.01)))
-           (progn (setq y (caddr (assoc c d)))
-             (if (and (>= y yLo) (or (null ymin) (< y ymin))) (setq ymin y))))))
+       (setq pts (list (cdr (assoc 10 d)) (cdr (assoc 11 d)))))
       ((= et "LWPOLYLINE")
-       (foreach p d
-         (if (and (= (car p) 10) (>= (cadr p) (- x1 0.01)) (<= (cadr p) (+ x2 0.01)))
-           (progn (setq y (caddr p)) (if (and (>= y yLo) (or (null ymin) (< y ymin))) (setq ymin y))))))
+       (foreach p d (if (= (car p) 10) (setq pts (append pts (list (cdr p)))))))
+    )
+    (setq p pts)
+    (while (and p (cdr p))
+      (setq ys (PL:SegClipY (car p) (cadr p) x1 x2 yLo))
+      (foreach y ys (if (or (null ymin) (< y ymin)) (setq ymin y)))
+      (setq p (cdr p))
     )
     (setq i (1+ i))
   )
@@ -834,7 +851,7 @@
       nil
     )
     (progn
-      ;; 2.5.4: keo dinh vung dap len toi day BK-CORIDOR ngay phia tren
+      ;; 2.5.5: keo dinh vung dap len toi day BK-CORIDOR ngay phia tren
       (if *PL:SEC*
         (progn
           (vla-GetBoundingBox plObj (quote bn) (quote bx))
@@ -1828,7 +1845,7 @@
 )
 
 (prompt "\n==================================================================")
-(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.4")
+(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.5.5")
 (prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET")
 (prompt "\n==================================================================")
 (princ)
