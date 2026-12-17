@@ -2,6 +2,8 @@
 
 ## Chua phat hanh
 
+- Bang thong ke CAD va CSV sap xep theo ly trinh tang dan.
+
 - Tieu de bang thong ke CAD them ly trinh cua doan duoc xuat (Km a ~ b).
 
 - Tuy chon "Xuat bang/CSV": ca hai ben / chi ben Trai / chi ben Phai (loc bang CAD, CSV va tong ket).

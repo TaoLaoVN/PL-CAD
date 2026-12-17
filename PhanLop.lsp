@@ -1275,6 +1275,15 @@
   )
 )
 
+;;; Sap xep cac dong theo ly trinh tang dan (on dinh: cung Km giu nguyen thu tu; dong khong co Km xuong cuoi)
+(defun PL:SortByKm (rows / i tagged)
+  (setq i -1)
+  (setq tagged (mapcar '(lambda (r) (setq i (1+ i)) (list (if (numberp (nth 7 r)) (nth 7 r) 1e99) i r)) rows))
+  (mapcar 'caddr
+    (vl-sort tagged
+      '(lambda (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (< (cadr a) (cadr b)))))))
+)
+
 (defun PL:InsertCADTable (doc ms pt allRows prec txtH / lyrTbl nRows nCols rowH colW tbl r row sumArea stt hdr wid c cells)
   (setq lyrTbl (PL:EnsureLayer doc "PL_BANG_THONG_KE" 7))
   (setq nRows (+ (length allRows) 3)) ; Title + Header + Data + Total
@@ -2045,7 +2054,7 @@
     (progn
       (setq prec (PL:GetCfg "prec"))
       (setq txtH (PL:GetCfg "txt_h"))
-      (setq allRows (PL:FilterSide allRows (PL:GetCfg "out_side")))
+      (setq allRows (PL:SortByKm (PL:FilterSide allRows (PL:GetCfg "out_side"))))
       (setq sumArea 0.0)
       (foreach r allRows (setq sumArea (+ sumArea (nth 6 r))))
       (prompt (strcat "\n==> Ho\U+00E0n th\U+00E0nh! T\U+1ED5ng s\U+1ED1 l\U+1EDBp: " (itoa (length allRows))

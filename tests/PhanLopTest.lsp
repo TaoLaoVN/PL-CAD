@@ -81,6 +81,9 @@
   (T:Eq "KmRangeStr nhieu Km" "Km 8+000.00 ~ 8+340.00" (PL:KmRangeStr r))
   (T:Eq "KmRangeStr 1 Km" "Km 8+027.95" (PL:KmRangeStr (list (nth 2 r))))
   (T:Eq "KmRangeStr khong co Km" "" (PL:KmRangeStr (list (list 0 0 0 0 0 0 1.0 nil))))
+  ;; Sap xep theo ly trinh
+  (setq r (PL:SortByKm (list (list "a" 0 0 0 0 0 0 8340.0) (list "b" 0 0 0 0 0 0 nil) (list "c" 0 0 0 0 0 0 8000.0) (list "d" 0 0 0 0 0 0 8340.0) (list "e" 0 0 0 0 0 0 8000.0))))
+  (T:Eq "SortByKm thu tu on dinh, khong Km xuong cuoi" '("c" "e" "a" "d" "b") (mapcar 'car r))
   ;; Loc theo ben
   (setq r (list (list 0 0 0 0 0 0 1.0 0 "Tr\U+00E1i") (list 0 0 0 0 0 0 2.0 0 "Ph\U+1EA3i") (list 0 0 0 0 0 0 3.0 0 "")))
   (T:Eq "FilterSide 0 = tat ca" 3 (length (PL:FilterSide r 0)))
