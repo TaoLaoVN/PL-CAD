@@ -86,6 +86,7 @@ Dùng cho bản vẽ MCN lớn: chọn các Hatch đắp đất đã có, công 
 Trong hộp thoại, ô **MCN điển hình** có các lựa chọn:
 - **Tự động theo Km**: khi quét chọn vùng đắp (Polyline hoặc Hatch), quét thêm cả text ghi lý trình (ví dụ `Km9+640` hoặc `9+640,50`). Plugin đọc Km, tra loại MCN rồi áp dụng lớp 0,2 m, K98 20 cm trên cùng. Loại 3 sẽ hỏi điểm ranh giới cát/đất để chia lớp cát K90.
 - **Loại 1-5, Siêu cao 1-2**: chọn tay, các ô thông số tự điền.
-- **Thủ công**: không dùng MCN, dùng đúng thông số trong hộp thoại.
+- **Không áp dụng MCN**: không dùng MCN, dùng đúng thông số trong hộp thoại.
+- **Tắt/bật từng loại MCN**: lệnh `PLMCNOFF`, nhập mã loại cần tắt (vd `3,SC2`; nhập `-` để bật lại tất cả). Loại bị tắt không còn được tự nhận theo Km và không áp dụng khi chọn trong hộp thoại. Cài đặt lưu theo máy.
 
 Nên quét từng nhóm cùng một loại MCN. Vùng đắp phải dừng ở đáy lớp sỏi đỏ. Lý trình Km7+255,06 → 7+280,76 chưa thuộc loại nào.

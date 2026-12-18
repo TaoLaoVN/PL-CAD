@@ -15,7 +15,7 @@ phanlop_dlg : dialog {
             : popup_list {
                 key = "mcn_type";
                 label = "MCN điển hình:";
-                list = "Tự động theo Km (đọc text đã chọn)\nLoại 1 (Hbv<=15cm)\nLoại 2 (Hbv 15~65cm)\nLoại 3 (nền đất yếu, cát K90)\nLoại 4 (Hbv>65cm)\nLoại 5 (bất đối xứng)\nSiêu cao loại 1\nSiêu cao loại 2\nThủ công (không dùng MCN)";
+                list = "Tự động theo Km (đọc text đã chọn)\nLoại 1 (Hbv<=15cm)\nLoại 2 (Hbv 15~65cm)\nLoại 3 (nền đất yếu, cát K90)\nLoại 4 (Hbv>65cm)\nLoại 5 (bất đối xứng)\nSiêu cao loại 1\nSiêu cao loại 2\nKhông áp dụng MCN (dùng thông số hộp thoại)";
                 edit_width = 30;
             }
 
