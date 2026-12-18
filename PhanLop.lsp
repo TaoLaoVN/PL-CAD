@@ -2373,28 +2373,57 @@
   (list xmin xmax yl yr)
 )
 
+(defun PL:HuuCoYAt (loops x / best pts n i p q y)
+  ;; Y cao nhat cua bien tai duong thang dung X = x (tim); nil neu bien khong cat
+  (foreach pts loops
+    (setq n (length pts) i 0)
+    (while (< i n)
+      (setq p (nth i pts) q (nth (rem (1+ i) n) pts))
+      (cond
+        ((and (< (abs (- (car p) (car q))) 1e-9) (< (abs (- (car p) x)) 1e-6))
+          (setq y (max (cadr p) (cadr q))))
+        ((and (/= (car p) (car q)) (<= (min (car p) (car q)) x) (>= (max (car p) (car q)) x))
+          (setq y (+ (cadr p) (* (- (cadr q) (cadr p)) (/ (- x (car p)) (- (car q) (car p)))))))
+        (T (setq y nil)))
+      (if (and y (or (null best) (> y best))) (setq best y))
+      (setq i (1+ i))))
+  best
+)
+
+(defun PL:HuuCoNear (loops cx sg / best p pts)
+  ;; dinh gan tim nhat o ben sg (-1 trai / +1 phai): x gan cx nhat, cung x thi lay diem cao hon. nil neu khong co
+  (foreach pts loops
+    (foreach p pts
+      (if (if (< sg 0) (<= (car p) (+ cx 1e-6)) (>= (car p) (- cx 1e-6)))
+        (if (or (null best)
+                (if (< sg 0) (> (car p) (+ (car best) 1e-6)) (< (car p) (- (car best) 1e-6)))
+                (and (< (abs (- (car p) (car best))) 1e-6) (> (cadr p) (cadr best))))
+          (setq best p)))))
+  best
+)
+
 (defun PL:HuuCoElev (mss y us)
   (if mss (+ (cadr mss) (/ (- y (car mss)) us)) nil)
 )
 
-;; row = (km coc dTrai caoDoTrai dPhai caoDoPhai)
+;; row = (km coc ben dGan caoDoGan dXa caoDoXa); ben = "Trai"/"Phai" (co dau)
 (defun PL:HuuCoCells (row prec)
-  (list (PL:FmtKm (car row)) (cadr row)
-        (PL:NumStr (abs (nth 2 row)) prec) (PL:NumStr (nth 3 row) prec)
-        (PL:NumStr (abs (nth 4 row)) prec) (PL:NumStr (nth 5 row) prec)
-        (PL:NumStr (- (nth 4 row) (nth 2 row)) prec))
+  (list (PL:FmtKm (car row)) (cadr row) (nth 2 row)
+        (PL:NumStr (nth 3 row) prec) (PL:NumStr (nth 4 row) prec)
+        (PL:NumStr (nth 5 row) prec) (PL:NumStr (nth 6 row) prec)
+        (PL:NumStr (- (nth 5 row) (nth 3 row)) prec))
 )
 
 (defun PL:HuuCoHeader ()
-  (list "STT" "Km" "T\U+00EAn c\U+1ECDc"
-        "C\U+00E1ch tim tr\U+00E1i (m)" "Cao \U+0111\U+1ED9 bi\U+00EAn tr\U+00E1i (m)"
-        "C\U+00E1ch tim ph\U+1EA3i (m)" "Cao \U+0111\U+1ED9 bi\U+00EAn ph\U+1EA3i (m)"
+  (list "STT" "Km" "T\U+00EAn c\U+1ECDc" "B\U+00EAn"
+        "C\U+00E1ch tim g\U+1EA7n (m)" "Cao \U+0111\U+1ED9 bi\U+00EAn g\U+1EA7n (m)"
+        "C\U+00E1ch tim xa (m)" "Cao \U+0111\U+1ED9 bi\U+00EAn xa (m)"
         "B\U+1EC1 r\U+1ED9ng (m)")
 )
 
 (defun PL:HuuCoTable (doc ms pt rows prec txtH / lyr tbl nCols nRows c r stt row s)
   (setq lyr (PL:EnsureLayer doc "PL_BANG_HUUCO" 7))
-  (setq nCols 8 nRows (+ (length rows) 2))
+  (setq nCols 9 nRows (+ (length rows) 2))
   (setq tbl (vl-catch-all-apply 'vla-AddTable (list ms (vlax-3d-point pt) nRows nCols (* txtH 1.8) (* txtH 12.0))))
   (if (vl-catch-all-error-p tbl)
     (prompt "\n[L\U+1ED7i] Kh\U+00F4ng th\U+1EC3 t\U+1EA1o AutoCAD Table.")
@@ -2402,7 +2431,7 @@
       (vla-put-Layer tbl lyr)
       (vla-put-RegenerateTableSuppressed tbl :vlax-true)
       (setq c 0)
-      (foreach w '(6.0 12.0 10.0 16.0 18.0 16.0 18.0 13.0) (vla-SetColumnWidth tbl c (* txtH w)) (setq c (1+ c)))
+      (foreach w '(6.0 12.0 10.0 7.0 16.0 18.0 16.0 18.0 13.0) (vla-SetColumnWidth tbl c (* txtH w)) (setq c (1+ c)))
       (vl-catch-all-apply 'vla-put-HorzCellMargin (list tbl (* txtH 0.25)))
       (vl-catch-all-apply 'vla-put-VertCellMargin (list tbl (* txtH 0.25)))
       (setq r 0)
@@ -2444,7 +2473,7 @@
 )
 
 (defun C:PLHUUCO (/ doc ms ss lst e ctr secs idx sec us cache mss loops ext rows prec txtH insPt kw
-                    x1 x2 y1 y2 skip *error*)
+                    x1 x2 y1 y2 skip cx dL dR eL eR yc pL pR nL nR *error*)
   (vl-load-com)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
   (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)) ms (vla-get-ModelSpace doc))
@@ -2453,8 +2482,8 @@
       (prompt (strcat "\n[PLHUUCO Error]: " msg)))
     (PL:EndSys doc)
     (princ))
-  (prompt "\nCh\U+1ECDn c\U+00E1c hatch v\U+00E9t h\U+1EEFu c\U+01A1 (nhi\U+1EC1u m\U+1EB7t c\U+1EAFt c\U+00F9ng l\U+00FAc): ")
-  (setq ss (ssget '((0 . "HATCH") (-4 . "<NOT") (8 . "PL_*") (-4 . "NOT>"))))
+  (prompt "\nCh\U+1ECDn c\U+00E1c hatch ANSI37 v\U+00E9t h\U+1EEFu c\U+01A1 (nhi\U+1EC1u m\U+1EB7t c\U+1EAFt c\U+00F9ng l\U+00FAc): ")
+  (setq ss (ssget '((0 . "HATCH") (2 . "ANSI37") (-4 . "<NOT") (8 . "PL_*") (-4 . "NOT>"))))
   (if ss
     (progn
       (PL:BeginSys doc)
@@ -2484,18 +2513,33 @@
                         cache (cons (cons idx mss) cache)))
                 (if (null mss)
                   (prompt (strcat "\n[C\U+1EA3nh b\U+00E1o] Km " (PL:FmtKm (car sec)) ": kh\U+00F4ng th\U+1EA5y text MSS, b\U+1ECF c\U+1ED9t cao \U+0111\U+1ED9.")))
-                (setq ext (PL:HuuCoExtent loops))
-                (setq rows (cons (list (car sec) (nth 3 sec)
-                                       (/ (- (car ext) (cadr sec)) us) (PL:HuuCoElev mss (nth 2 ext) us)
-                                       (/ (- (cadr ext) (cadr sec)) us) (PL:HuuCoElev mss (nth 3 ext) us))
-                                 rows)))
+                (setq ext (PL:HuuCoExtent loops) cx (cadr sec))
+                (setq dL (/ (- cx (car ext)) us) dR (/ (- (cadr ext) cx) us)
+                      eL (PL:HuuCoElev mss (nth 2 ext) us) eR (PL:HuuCoElev mss (nth 3 ext) us))
+                (cond
+                  ((and (> dL 1e-6) (> dR 1e-6))
+                    ;; hatch nam ca 2 ben tim: cat tai tim (Y cua text ten coc), moi ben 1 dong, gan = tai tim
+                    (setq yc (PL:HuuCoYAt loops cx))
+                    (if yc
+                      (setq nL (list 0.0 (PL:HuuCoElev mss yc us)) nR nL)
+                      (progn   ; hatch bi dut quanh tim: lay dinh gan tim nhat moi ben
+                        (setq pL (PL:HuuCoNear loops cx -1) pR (PL:HuuCoNear loops cx 1))
+                        (setq nL (if pL (list (/ (- cx (car pL)) us) (PL:HuuCoElev mss (cadr pL) us)) (list 0.0 nil))
+                              nR (if pR (list (/ (- (car pR) cx) us) (PL:HuuCoElev mss (cadr pR) us)) (list 0.0 nil)))))
+                    (if yc (setq nR nL))
+                    (setq rows (cons (list (car sec) (nth 3 sec) "Tr\U+00E1i" (car nL) (cadr nL) dL eL) rows))
+                    (setq rows (cons (list (car sec) (nth 3 sec) "Ph\U+1EA3i" (car nR) (cadr nR) dR eR) rows)))
+                  ((<= dL 1e-6)   ; hatch hoan toan ben phai
+                    (setq rows (cons (list (car sec) (nth 3 sec) "Ph\U+1EA3i" (- dL) eL dR eR) rows)))
+                  (T              ; hatch hoan toan ben trai
+                    (setq rows (cons (list (car sec) (nth 3 sec) "Tr\U+00E1i" (- dR) eR dL eL) rows)))))
               (setq skip (1+ skip))))
           (if (> skip 0) (prompt (strcat "\n[C\U+1EA3nh b\U+00E1o] " (itoa skip) " hatch kh\U+00F4ng thu\U+1ED9c m\U+1EB7t c\U+1EAFt n\U+00E0o, b\U+1ECF qua.")))
           (if rows
             (progn
-              (setq rows (vl-sort rows '(lambda (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (< (nth 2 a) (nth 2 b)))))))
+              (setq rows (vl-sort rows '(lambda (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (or (< (nth 2 a) (nth 2 b)) (and (= (nth 2 a) (nth 2 b)) (< (nth 3 a) (nth 3 b)))))))))
               (setq prec (PL:GetCfg "prec") txtH (PL:GetCfg "txt_h"))
-              (prompt (strcat "\n==> " (itoa (length rows)) " d\U+00F2ng k\U+1EBFt qu\U+1EA3. Kho\U+1EA3ng c\U+00E1ch t\U+00EDnh tuy\U+1EC7t \U+0111\U+1ED1i, tr\U+00E1i/ph\U+1EA3i ri\U+00EAng."))
+              (prompt (strcat "\n==> " (itoa (length rows)) " d\U+00F2ng k\U+1EBFt qu\U+1EA3. M\U+1ED7i b\U+00EAn tim m\U+1ED9t d\U+00F2ng; hatch n\U+1EB1m c\U+1EA3 2 b\U+00EAn \U+0111\U+01B0\U+1EE3c c\U+1EAFt t\U+1EA1i tim."))
               (if *PL:OLD_OSMODE* (setvar "OSMODE" *PL:OLD_OSMODE*))
               (setq insPt (getpoint "\nCh\U+1ECDn \U+0111i\U+1EC3m \U+0111\U+1EB7t b\U+1EA3ng (Enter \U+0111\U+1EC3 b\U+1ECF qua): "))
               (setvar "OSMODE" 0)
