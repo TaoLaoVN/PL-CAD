@@ -58,11 +58,15 @@ function New-Icon([int]$size, [string]$kind) {
     $rp = New-Object System.Drawing.Pen ([System.Drawing.Color]::Firebrick), ([single][Math]::Max(1.5,3*$s))
     $g.DrawLine($rp, 10*$s, 10*$s, 24*$s, 24*$s); $g.DrawLine($rp, 24*$s, 10*$s, 10*$s, 24*$s)
   }
+  if ($kind -eq 'h') {   # cay/co = huu co: la xanh tren mat dat
+    $gp = New-Object System.Drawing.Pen ([System.Drawing.Color]::ForestGreen), ([single][Math]::Max(1.5,3*$s))
+    $g.DrawLine($gp, 16*$s, 26*$s, 16*$s, 10*$s); $g.DrawLine($gp, 16*$s, 18*$s, 9*$s, 11*$s); $g.DrawLine($gp, 16*$s, 15*$s, 23*$s, 8*$s)
+  }
   $g.Dispose(); return $bmp
 }
 $tmp = Join-Path $env:TEMP ('pl_cuix_' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
-foreach ($k in 'm','q','r') { foreach ($sz in 16,32) {
+foreach ($k in 'm','q','r','h') { foreach ($sz in 16,32) {
   $b = New-Icon $sz $k; $b.Save((Join-Path $tmp "PL_${k}_$sz.png"), [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose() } }
 
 # ---------- CUIx parts ----------
@@ -99,11 +103,12 @@ function Btn($uid, $mm, $text, $key) {
         </RibbonCommandButton>
 "@
 }
-$tM = 'Ph&#226;n l&#7899;p'; $tQ = 'Ch&#7841;y nhanh'; $tR = 'Kh&#244;i ph&#7909;c'
+$tM = 'Ph&#226;n l&#7899;p'; $tQ = 'Ch&#7841;y nhanh'; $tR = 'Kh&#244;i ph&#7909;c'; $tH = 'V&#233;t h&#7919;u c&#417;'
 $menuGroup = $hdr + "<MenuGroup $ns Name=`"PHANLOP`" DisplayName=`"PHANLOP`">`n  <MacroGroup Name=`"PhanLopMacros`" Citizen=`"A`">`n" +
   (Macro 'MM_190_PL001' 'XLS_190_PL001' $tM 'PHANLOP' 'M&#7903; h&#7897;p tho&#7841;i ph&#226;n l&#7899;p &#273;&#7845;t &#273;&#7855;p (PHANLOP / PLP)' 'm') + "`n" +
   (Macro 'MM_190_PL002' 'XLS_190_PL002' $tQ 'PLQ' 'Ch&#7841;y nhanh theo c&#7845;u h&#236;nh g&#7847;n nh&#7845;t (PLQ)' 'q') + "`n" +
-  (Macro 'MM_190_PL003' 'XLS_190_PL003' $tR 'PLRESET' 'Kh&#244;i ph&#7909;c c&#7845;u h&#236;nh m&#7863;c &#273;&#7883;nh (PLRESET)' 'r') +
+  (Macro 'MM_190_PL003' 'XLS_190_PL003' $tR 'PLRESET' 'Kh&#244;i ph&#7909;c c&#7845;u h&#236;nh m&#7863;c &#273;&#7883;nh (PLRESET)' 'r') + "`n" +
+  (Macro 'MM_190_PL004' 'XLS_190_PL004' $tH 'PLHUUCO' 'T&#237;nh ph&#7841;m vi v&#233;t h&#7919;u c&#417; nhi&#7873;u m&#7863;t c&#7855;t (PLHUUCO)' 'h') +
   "`n  </MacroGroup>`n</MenuGroup>`n"
 
 $ribbon = $hdr + @"
@@ -117,6 +122,7 @@ $ribbon = $hdr + @"
 $(Btn 'RBN_190_PL012' 'MM_190_PL001' $tM 'P')
 $(Btn 'RBN_190_PL013' 'MM_190_PL002' $tQ 'Q')
 $(Btn 'RBN_190_PL014' 'MM_190_PL003' $tR 'R')
+$(Btn 'RBN_190_PL016' 'MM_190_PL004' $tH 'H')
       </RibbonRow>
       <RibbonPanelBreak UID="RBN_190_PL015" Id="AcRibbonPanelBreak">
         $rev
@@ -135,6 +141,22 @@ $(Btn 'RBN_190_PL014' 'MM_190_PL003' $tR 'R')
 </RibbonRoot>
 "@
 
+# workspace: tu hien tab trong "Drafting & Annotation" (cung UID/ten voi workspace chinh de gop vao)
+$wsRoot = $hdr + @"
+<WorkspaceRoot $ns>
+  <Workspace StartOn="ignore" ScrollBars="ignore" ScreenMenus="ignore" StatusBar="ignore" NavigationBar="ignore" MenuBar="ignore" LayoutModelTabs="ignore" UID="WS_Anno2DDraft">
+    $rev
+    <Name xlate="true" UID="XLS_PL_WS01">Drafting &amp; Annotation</Name>
+    <WSRibbonRoot AutoHideMode="None" LockMode="None" ShowPanelTitleInHorizontalOrientation="true" ShowPanelTitleInVerticalOrientation="true">
+      $rev
+      <WSRibbonTabSourceReference MenuGroup="PHANLOP" TabId="RBN_190_PL020" Show="true" IsActive="false" UID="WSR_PL_0001">
+        $rev
+      </WSRibbonTabSourceReference>
+    </WSRibbonRoot>
+  </Workspace>
+</WorkspaceRoot>
+"@
+
 $header = $hdr + "<CustSection $ns>`n  <FileVersion MajorVersion=`"0`" MinorVersion=`"6`" IncrementalVersion=`"1`" UserVersion=`"0`" />`n  <Header>`n    <CommonConfiguration>`n      <CommonItems>`n        $rev`n      </CommonItems>`n    </CommonConfiguration>`n  </Header>`n</CustSection>`n"
 function Empty($root) { $hdr + "<$root $ns />`n" }
 
@@ -144,7 +166,7 @@ $parts = [ordered]@{
   'QuickAccessToolbarRoot.cui' = (Empty 'QuickAccessToolbarRoot'); 'QuickPropertiesRoot.cui' = (Empty 'QuickPropertiesRoot')
   'RolloverTooltipRoot.cui' = (Empty 'RolloverTooltipRoot'); 'ScreenMenuRoot.cui' = (Empty 'ScreenMenuRoot')
   'TabletMenuRoot.cui' = (Empty 'TabletMenuRoot'); 'ToolPanelRoot.cui' = (Empty 'ToolPanelRoot')
-  'WorkspaceRoot.cui' = (Empty 'WorkspaceRoot'); 'AcceleratorRoot.cui' = (Empty 'AcceleratorRoot')
+  'WorkspaceRoot.cui' = $wsRoot; 'AcceleratorRoot.cui' = (Empty 'AcceleratorRoot')
   'DoubleClickRoot.cui' = (Empty 'DoubleClickRoot'); 'ImageMenuRoot.cui' = (Empty 'ImageMenuRoot')
   'MouseButtonRoot.cui' = (Empty 'MouseButtonRoot'); 'OverrideRoot.cui' = (Empty 'OverrideRoot')
   'PanelSetRoot.cui' = (Empty 'PanelSetRoot'); 'DigitizerButtonRoot.cui' = (Empty 'DigitizerButtonRoot')

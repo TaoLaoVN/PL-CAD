@@ -1727,7 +1727,13 @@
   )
 )
 
-(defun PL:HatchToPlines (ent / d it loops cur flag outers allPls pts pe)
+(defun PL:HatchToPlines (ent)
+  ;; Tra ve danh sach ename polyline kin tu cac vong bien ngoai cua Hatch
+  (vl-remove nil (mapcar 'PL:MakeClosedPline (PL:HatchOuterPts ent)))
+)
+
+;; Danh sach cac vong bien ngoai cua Hatch, moi vong la danh sach diem ((x y) ...)
+(defun PL:HatchOuterPts (ent / d it loops cur flag outers allPls pts pe)
   ;; Lay tat ca cac vong bien ngoai cua Hatch (tranh bo sot vung roi nhau, loc bo dao ben trong)
   (setq d (entget ent))
   (foreach it d
@@ -1757,8 +1763,7 @@
       (setq outers (list (caddr (car allPls))))
     )
   )
-  ;; Tra ve danh sach ename polyline kin
-  (vl-remove nil (mapcar 'PL:MakeClosedPline outers))
+  outers
 )
 
 ;;; Xu ly danh sach hatch: tao polyline bien roi phan lop. Tra (rows temps regIdx)
@@ -1767,8 +1772,9 @@
   (while (< i n)
     (setq ent (ssname ss i))
     (prompt (strcat "\n  Hatch " (itoa (1+ i)) "/" (itoa n) " ..."))
+    ;; Vung cat chi phan lop khi MCN dang ap dung co dap cat (loai 3 bat); neu khong -> bo qua vung cat
     (setq *PL:CURSAND* (if (member ent *PL:SANDH*) T nil))
-    (setq pes (PL:HatchToPlines ent))
+    (setq pes (if (and *PL:CURSAND* (not *PL:SAND*)) nil (PL:HatchToPlines ent)))
     (if pes
       (foreach pe pes
         (setq temps (cons pe temps))
@@ -1776,7 +1782,10 @@
         (setq res (PL:ProcessPolyline doc ms pe regIdx))
         (if res (setq rows (append rows res)))
       )
-      (prompt "\n[C\U+1EA3nh b\U+00E1o] Kh\U+00F4ng \U+0111\U+1ECDc \U+0111\U+01B0\U+1EE3c bi\U+00EAn Hatch n\U+00E0y, b\U+1ECF qua.")
+      (if *PL:CURSAND*
+        (prompt "\n  [Bo qua] Vung cat: MCN dang ap dung khong co dap cat.")
+        (prompt "\n[C\U+1EA3nh b\U+00E1o] Kh\U+00F4ng \U+0111\U+1ECDc \U+0111\U+01B0\U+1EE3c bi\U+00EAn Hatch n\U+00E0y, b\U+1ECF qua.")
+      )
     )
     (setq i (1+ i))
   )
@@ -2343,6 +2352,165 @@
   (setq *PL:CFG* (PL:DefaultConfig))
   (PL:SaveConfigToEnv)
   (prompt "\n\U+0110\U+00E3 kh\U+00F4i ph\U+1EE5c c\U+1EA5u h\U+00ECnh m\U+1EB7c \U+0111\U+1ECBnh cho Lisp Ph\U+00E2n L\U+1EDBp.")
+  (princ)
+)
+
+;;; ----------------------------------------------------------------------------
+;;; 9. PHAM VI VET HUU CO (lenh PLHUUCO)
+;;;    Quet nhieu mat cat cung luc: moi hatch vet huu co -> cach tim + cao do tai bien trai/phai.
+;;;    Khoang cach (m) am = ben trai tim, duong = ben phai. Cao do tinh theo text MSS cua mat cat.
+;;; ----------------------------------------------------------------------------
+(defun PL:HuuCoExtent (loops / pts p xmin xmax tol yl yr)
+  ;; (xmin xmax y-tren-tai-bien-trai y-tren-tai-bien-phai) cua cac vong bien
+  (setq pts (apply 'append loops))
+  (setq xmin (apply 'min (mapcar 'car pts)) xmax (apply 'max (mapcar 'car pts)))
+  (setq tol 1e-6)
+  ;; diem ngoai cung (x nho nhat / lon nhat); neu nhieu diem cung x thi lay diem cao hon
+  (foreach p pts
+    (if (<= (car p) (+ xmin tol)) (if (or (null yl) (> (cadr p) yl)) (setq yl (cadr p))))
+    (if (>= (car p) (- xmax tol)) (if (or (null yr) (> (cadr p) yr)) (setq yr (cadr p))))
+  )
+  (list xmin xmax yl yr)
+)
+
+(defun PL:HuuCoElev (mss y us)
+  (if mss (+ (cadr mss) (/ (- y (car mss)) us)) nil)
+)
+
+;; row = (km coc dTrai caoDoTrai dPhai caoDoPhai)
+(defun PL:HuuCoCells (row prec)
+  (list (PL:FmtKm (car row)) (cadr row)
+        (PL:NumStr (abs (nth 2 row)) prec) (PL:NumStr (nth 3 row) prec)
+        (PL:NumStr (abs (nth 4 row)) prec) (PL:NumStr (nth 5 row) prec)
+        (PL:NumStr (- (nth 4 row) (nth 2 row)) prec))
+)
+
+(defun PL:HuuCoHeader ()
+  (list "STT" "Km" "T\U+00EAn c\U+1ECDc"
+        "C\U+00E1ch tim tr\U+00E1i (m)" "Cao \U+0111\U+1ED9 bi\U+00EAn tr\U+00E1i (m)"
+        "C\U+00E1ch tim ph\U+1EA3i (m)" "Cao \U+0111\U+1ED9 bi\U+00EAn ph\U+1EA3i (m)"
+        "B\U+1EC1 r\U+1ED9ng (m)")
+)
+
+(defun PL:HuuCoTable (doc ms pt rows prec txtH / lyr tbl nCols nRows c r stt row s)
+  (setq lyr (PL:EnsureLayer doc "PL_BANG_HUUCO" 7))
+  (setq nCols 8 nRows (+ (length rows) 2))
+  (setq tbl (vl-catch-all-apply 'vla-AddTable (list ms (vlax-3d-point pt) nRows nCols (* txtH 1.8) (* txtH 12.0))))
+  (if (vl-catch-all-error-p tbl)
+    (prompt "\n[L\U+1ED7i] Kh\U+00F4ng th\U+1EC3 t\U+1EA1o AutoCAD Table.")
+    (progn
+      (vla-put-Layer tbl lyr)
+      (vla-put-RegenerateTableSuppressed tbl :vlax-true)
+      (setq c 0)
+      (foreach w '(6.0 12.0 10.0 16.0 18.0 16.0 18.0 13.0) (vla-SetColumnWidth tbl c (* txtH w)) (setq c (1+ c)))
+      (vl-catch-all-apply 'vla-put-HorzCellMargin (list tbl (* txtH 0.25)))
+      (vl-catch-all-apply 'vla-put-VertCellMargin (list tbl (* txtH 0.25)))
+      (setq r 0)
+      (repeat nRows (vl-catch-all-apply 'vla-SetRowHeight (list tbl r (* txtH 1.8))) (setq r (1+ r)))
+      (vla-SetText tbl 0 0 (strcat "B\U+1EA2NG TH\U+1ED0NG K\U+00CA PH\U+1EA0M VI V\U+00C9T H\U+1EEEU C\U+01A0 - " (PL:KmRangeStr (mapcar '(lambda (x) (list nil nil nil nil nil nil nil (car x))) rows))))
+      (vla-SetCellTextHeight tbl 0 0 txtH)
+      (setq c 0)
+      (foreach s (PL:HuuCoHeader)
+        (vla-SetText tbl 1 c s) (vla-SetCellTextHeight tbl 1 c txtH) (vla-SetCellAlignment tbl 1 c acMiddleCenter)
+        (setq c (1+ c)))
+      (setq r 2 stt 1)
+      (foreach row rows
+        (vla-SetText tbl r 0 (itoa stt)) (vla-SetCellTextHeight tbl r 0 txtH) (vla-SetCellAlignment tbl r 0 acMiddleCenter)
+        (setq c 1)
+        (foreach s (PL:HuuCoCells row prec)
+          (vla-SetText tbl r c s) (vla-SetCellTextHeight tbl r c txtH) (vla-SetCellAlignment tbl r c acMiddleCenter)
+          (setq c (1+ c)))
+        (setq stt (1+ stt) r (1+ r)))
+      (vla-put-RegenerateTableSuppressed tbl :vlax-false)
+      (vla-Update tbl)
+    )
+  )
+)
+
+(defun PL:HuuCoCsv (rows prec / path lines stt row f ln)
+  (setq path (getfiled "L\U+01B0u CSV ph\U+1EA1m vi v\U+00E9t h\U+1EEFu c\U+01A1" (strcat (getvar "DWGPREFIX") "ThongKe_VetHuuCo.csv") "csv" 1))
+  (if path
+    (progn
+      (setq lines (list "sep=," (PL:JoinComma (PL:HuuCoHeader))) stt 1)
+      (foreach row rows
+        (setq lines (append lines (list (strcat (itoa stt) "," (PL:JoinComma (PL:HuuCoCells row prec))))) stt (1+ stt)))
+      (if (PL:WriteUtf8 path lines)
+        (prompt (strcat "\n\U+0110\U+00E3 xu\U+1EA5t CSV: " path))
+        (if (setq f (open path "w"))
+          (progn (foreach ln lines (write-line ln f)) (close f) (prompt (strcat "\n\U+0110\U+00E3 xu\U+1EA5t CSV: " path)))
+          (alert "Kh\U+00F4ng th\U+1EC3 ghi file CSV (c\U+00F3 th\U+1EC3 \U+0111ang m\U+1EDF trong Excel)!")))
+    )
+  )
+)
+
+(defun C:PLHUUCO (/ doc ms ss lst e ctr secs idx sec us cache mss loops ext rows prec txtH insPt kw
+                    x1 x2 y1 y2 skip *error*)
+  (vl-load-com)
+  (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
+  (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)) ms (vla-get-ModelSpace doc))
+  (defun *error* (msg)
+    (if (and msg (not (wcmatch (strcase msg) "*BREAK*,*CANCEL*,*EXIT*")))
+      (prompt (strcat "\n[PLHUUCO Error]: " msg)))
+    (PL:EndSys doc)
+    (princ))
+  (prompt "\nCh\U+1ECDn c\U+00E1c hatch v\U+00E9t h\U+1EEFu c\U+01A1 (nhi\U+1EC1u m\U+1EB7t c\U+1EAFt c\U+00F9ng l\U+00FAc): ")
+  (setq ss (ssget '((0 . "HATCH") (-4 . "<NOT") (8 . "PL_*") (-4 . "NOT>"))))
+  (if ss
+    (progn
+      (PL:BeginSys doc)
+      (setq us (PL:US) lst (PL:SSToList ss))
+      ;; cua so chua text Km cua cac mat cat chua hatch
+      (foreach e lst
+        (if (setq ctr (PL:HatchCenter e))
+          (setq x1 (if x1 (min x1 (car ctr)) (car ctr)) x2 (if x2 (max x2 (car ctr)) (car ctr))
+                y1 (if y1 (min y1 (cadr ctr)) (cadr ctr)) y2 (if y2 (max y2 (cadr ctr)) (cadr ctr)))))
+      (setq secs (if x1
+                   (PL:Sections (ssget "_C" (list (- x1 (* 45.0 us)) (- y1 (* 60.0 us))) (list (+ x2 (* 45.0 us)) (+ y2 (* 60.0 us))) '((0 . "TEXT,MTEXT"))))
+                   nil))
+      (if (null secs)
+        (prompt "\nKh\U+00F4ng t\U+00ECm th\U+1EA5y text Km c\U+1EE7a m\U+1EB7t c\U+1EAFt quanh c\U+00E1c hatch \U+0111\U+00E3 ch\U+1ECDn.")
+        (progn
+          (prompt (strcat "\nT\U+00ECm th\U+1EA5y " (itoa (length secs)) " m\U+1EB7t c\U+1EAFt, " (itoa (length lst)) " hatch."))
+          (setq skip 0)
+          (foreach e lst
+            (setq ctr (PL:HatchCenter e) idx (if ctr (PL:SecIndex (car ctr) (cadr ctr) secs) nil)
+                  loops (PL:HatchOuterPts e))
+            (if (and idx loops)
+              (progn
+                (setq sec (nth idx secs))
+                (if (assoc idx cache)
+                  (setq mss (cdr (assoc idx cache)))
+                  (setq mss (if (caddr sec) (PL:FindMSS (cadr sec) (caddr sec)) nil)
+                        cache (cons (cons idx mss) cache)))
+                (if (null mss)
+                  (prompt (strcat "\n[C\U+1EA3nh b\U+00E1o] Km " (PL:FmtKm (car sec)) ": kh\U+00F4ng th\U+1EA5y text MSS, b\U+1ECF c\U+1ED9t cao \U+0111\U+1ED9.")))
+                (setq ext (PL:HuuCoExtent loops))
+                (setq rows (cons (list (car sec) (nth 3 sec)
+                                       (/ (- (car ext) (cadr sec)) us) (PL:HuuCoElev mss (nth 2 ext) us)
+                                       (/ (- (cadr ext) (cadr sec)) us) (PL:HuuCoElev mss (nth 3 ext) us))
+                                 rows)))
+              (setq skip (1+ skip))))
+          (if (> skip 0) (prompt (strcat "\n[C\U+1EA3nh b\U+00E1o] " (itoa skip) " hatch kh\U+00F4ng thu\U+1ED9c m\U+1EB7t c\U+1EAFt n\U+00E0o, b\U+1ECF qua.")))
+          (if rows
+            (progn
+              (setq rows (vl-sort rows '(lambda (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (< (nth 2 a) (nth 2 b)))))))
+              (setq prec (PL:GetCfg "prec") txtH (PL:GetCfg "txt_h"))
+              (prompt (strcat "\n==> " (itoa (length rows)) " d\U+00F2ng k\U+1EBFt qu\U+1EA3. Kho\U+1EA3ng c\U+00E1ch t\U+00EDnh tuy\U+1EC7t \U+0111\U+1ED1i, tr\U+00E1i/ph\U+1EA3i ri\U+00EAng."))
+              (if *PL:OLD_OSMODE* (setvar "OSMODE" *PL:OLD_OSMODE*))
+              (setq insPt (getpoint "\nCh\U+1ECDn \U+0111i\U+1EC3m \U+0111\U+1EB7t b\U+1EA3ng (Enter \U+0111\U+1EC3 b\U+1ECF qua): "))
+              (setvar "OSMODE" 0)
+              (if insPt (PL:HuuCoTable doc ms insPt rows prec txtH))
+              (initget "Co Khong")
+              (setq kw (getkword "\nXu\U+1EA5t CSV? [Co/Khong] <Khong>: "))
+              (if (= kw "Co") (PL:HuuCoCsv rows prec))
+            )
+            (prompt "\nKh\U+00F4ng c\U+00F3 d\U+1EEF li\U+1EC7u.")
+          )
+        )
+      )
+      (PL:EndSys doc)
+    )
+  )
   (princ)
 )
 
