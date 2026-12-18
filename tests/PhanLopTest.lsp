@@ -297,13 +297,6 @@
   (setq e4 (entmakex (list '(0 . "TEXT") '(8 . "TMSS") (list 10 500.0 9000.0 0.0) '(40 . 0.5) '(1 . "MSS: +9.00"))))
   (T:Near "MssBaseY khong co 3DFACE -> Y text" 9000.0 (PL:MssBaseY (entget e4)) 1e-9)
   (foreach x (list e e2 e3 e4) (if x (entdel x)))
-
-  ;; OwnedBySec: dim/text thuoc mat cat gan nhat theo X (bo mat cat ke ben)
-  (setq *PL:SECS* (list (list 1.0 0.0 0.0 "") (list 2.0 50.0 0.0 "")))
-  (T:Chk "OwnedBySec: dim gan mat cat nay" (PL:OwnedBySec 10.0 0.0 0.0 0.0))
-  (T:Chk "OwnedBySec: dim cua mat cat ke ben bi loai" (not (PL:OwnedBySec 40.0 0.0 0.0 0.0)))
-  (setq *PL:SECS* nil)
-
   ;; Nhieu mat cat (>128): khong duoc cham gioi han so tap chon cua AutoCAD
   (setq n 0)
   (repeat 300

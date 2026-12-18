@@ -619,17 +619,6 @@
   (cond ((= (PL:GetCfg "unit_mode") 1) 1000.0) ((= (PL:GetCfg "unit_mode") 2) 100.0) (T 1.0))
 )
 
-;;; Mat cat gan nhat (theo X) voi diem (x,y) trong cung hang mat cat; T neu la mat cat (kx,ky)
-(defun PL:OwnedBySec (x y kx ky / bd s dx ok)
-  (setq ok T dx (abs (- x kx)))
-  (foreach s *PL:SECS*
-    (if (and (< (abs (- (cadr s) kx)) (* 80.0 (PL:US)))
-             (> (abs (- (cadr s) kx)) 1e-6)
-             (< (abs (- (caddr s) ky)) (* 15.0 (PL:US)))
-             (< (abs (- x (cadr s))) dx))
-      (setq ok nil)))
-  ok
-)
 
 (defun PL:PntIntervals (kx ky / ss i d p q xa xb lst res cur)
   ;; Hop cac khoang X cua dim PNT-* (CUT/FILL/XLMDC) cua RIENG mat cat nay (bo dim cua mat cat ke ben), da sap xep va gop chong lan
@@ -640,7 +629,7 @@
     (if (and p q)
       (progn
         (setq xa (min (cadr p) (cadr q)) xb (max (cadr p) (cadr q)))
-        (if (and (> (- xb xa) 1e-4) (PL:OwnedBySec (* 0.5 (+ xa xb)) (caddr p) kx ky))
+        (if (> (- xb xa) 1e-4)
           (setq lst (cons (list xa xb) lst)))))
     (setq i (1+ i))
   )
@@ -992,11 +981,10 @@
 ;;; Tim text mat so sanh "MSS: +9.00" trong cua so mat cat -> (y-text cao-do) hoac nil
 (defun PL:FindMSS (kx ky / ss i d v best bd tv dist)
   ;; Cua so rong (bang thong ke TN nam sau duoi mat cat), chon text MSS gan tim mat cat nhat
-  (setq ss (ssget "_C" (list (- kx (* 60.0 (PL:US))) (- ky (* 80.0 (PL:US)))) (list (+ kx (* 60.0 (PL:US))) (+ ky (* 25.0 (PL:US)))) '((0 . "TEXT,MTEXT"))) i 0 best nil bd 1e99)
+  (setq ss (ssget "_C" (list (- kx (* 42.0 (PL:US))) (- ky (* 15.0 (PL:US)))) (list (+ kx (* 42.0 (PL:US))) (+ ky (* 3.0 (PL:US)))) '((0 . "TEXT,MTEXT"))) i 0 best nil bd 1e99)
   (while (and ss (< i (sslength ss)))
     (setq d (entget (ssname ss i)))
-    (if (and (vl-string-search "MSS" (strcase (cdr (assoc 1 d)))) (setq tv (PL:MssValue (cdr (assoc 1 d))))
-             (PL:OwnedBySec (cadr (assoc 10 d)) (caddr (assoc 10 d)) kx ky))
+    (if (and (vl-string-search "MSS" (strcase (cdr (assoc 1 d)))) (setq tv (PL:MssValue (cdr (assoc 1 d)))))
       (progn
         (setq dist (+ (abs (- (cadr (assoc 10 d)) kx)) (* 0.25 (abs (- (caddr (assoc 10 d)) ky)))))
         (if (null (PL:MssFaceY d)) (setq dist (+ dist 1e6))) ; MSS that luon nam sat 3DFACE: uu tien text co 3DFACE
