@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.6.0
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.6.1
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -149,7 +149,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.6.0\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.6.1\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -1015,16 +1015,17 @@
   )
 )
 
-(defun PL:RowWithKm (rw km)
+(defun PL:RowWithKm (rw km coc)
   (append (list (nth 0 rw) (nth 1 rw) (nth 2 rw) (nth 3 rw) (nth 4 rw) (nth 5 rw) (nth 6 rw))
-          (list km (nth 8 rw) (nth 9 rw) (nth 10 rw) (nth 11 rw) (nth 12 rw) (nth 13 rw)))
+          (list km (nth 8 rw) (nth 9 rw) (nth 10 rw) (nth 11 rw) (nth 12 rw) (nth 13 rw))
+          (list (if coc coc "")))
 )
 
 (defun PL:NumStr (v prec) (if (numberp v) (rtos v 2 prec) ""))
 
 (defun PL:RowCells (row prec)
   ;; Cac o (tru STT) theo thu tu cot
-  (list (PL:RowKm row) (if (nth 8 row) (nth 8 row) "") (nth 1 row) (nth 2 row)
+  (list (if (nth 14 row) (nth 14 row) "") (PL:RowKm row) (if (nth 8 row) (nth 8 row) "") (nth 1 row) (nth 2 row)
         (rtos (nth 5 row) 2 prec)
         (PL:NumStr (nth 12 row) prec) (PL:NumStr (nth 13 row) prec)
         (PL:NumStr (nth 11 row) prec) (PL:NumStr (nth 9 row) prec) (PL:NumStr (nth 10 row) prec)
@@ -1356,12 +1357,12 @@
 (defun PL:InsertCADTable (doc ms pt allRows prec txtH / lyrTbl nRows nCols rowH colW tbl r row sumArea stt hdr wid c cells)
   (setq lyrTbl (PL:EnsureLayer doc "PL_BANG_THONG_KE" 7))
   (setq nRows (+ (length allRows) 3)) ; Title + Header + Data + Total
-  (setq hdr (list "STT" "Km" "B\U+00EAn" "T\U+00EAn l\U+1EDBp" "\U+0110\U+1ED9 ch\U+1EB7t"
+  (setq hdr (list "STT" "T\U+00EAn c\U+1ECDc" "Km" "B\U+00EAn" "T\U+00EAn l\U+1EDBp" "\U+0110\U+1ED9 ch\U+1EB7t"
                   "Chi\U+1EC1u d\U+00E0y (m)"
                   "Cao \U+0111\U+1ED9 g\U+1EA7n (m)" "Cao \U+0111\U+1ED9 xa (m)"
                   "B\U+1EC1 r\U+1ED9ng (m)" "C\U+00E1ch tim g\U+1EA7n (m)" "C\U+00E1ch tim xa (m)"
                   "Di\U+1EC7n t\U+00EDch (m\U+00B2)"))
-  (setq wid (list 6.0 12.0 7.0 14.0 9.0 13.0 14.0 14.0 13.0 15.0 15.0 15.0))
+  (setq wid (list 6.0 10.0 12.0 7.0 14.0 9.0 13.0 14.0 14.0 13.0 15.0 15.0 15.0))
   (setq nCols (length hdr))
   (setq rowH (* txtH 2.2))
   (setq colW (* txtH 12.0))
@@ -1420,25 +1421,38 @@
   )
 )
 
-(defun PL:WriteUtf8 (path lines / st ok)
-  ;; Ghi UTF-8 co BOM (Excel doc dung tieng Viet). Tra ve T neu thanh cong.
-  (setq st (vl-catch-all-apply 'vlax-create-object '("ADODB.Stream")))
-  (if (vl-catch-all-error-p st)
-    nil
+(defun PL:WriteUtf8 (path lines / tmp ps f sh r ok)
+  ;; write-line cua AutoLISP ghi ky tu ngoai ASCII thanh "\U+XXXX"; PowerShell doi lai thanh ky tu that va luu UTF-8 co BOM
+  ;; (Excel doc dung tieng Viet). ADODB.Stream khong dung duoc vi doi chuoi qua ANSI lam mat dau. Tra ve T neu thanh cong.
+  (setq tmp (strcat path ".tmp") ps (strcat (getenv "TEMP") "\\pl_utf8.ps1"))
+  (if (setq f (open tmp "w"))
     (progn
-      (setq ok
-        (vl-catch-all-apply
-          '(lambda ()
-             (vlax-put-property st 'Type 2)
-             (vlax-put-property st 'Charset "utf-8")
-             (vlax-invoke-method st 'Open)
-             (foreach ln lines (vlax-invoke-method st 'WriteText (strcat ln "\r\n")))
-             (vlax-invoke-method st 'SaveToFile path 2)
-             (vlax-invoke-method st 'Close)
-             T)))
-      (vl-catch-all-apply 'vlax-release-object (list st))
-      (if (vl-catch-all-error-p ok) nil ok)
+      (foreach ln lines (write-line ln f))
+      (close f)
+      (if (setq f (open ps "w"))
+        (progn
+          (write-line "param($i,$o)" f)
+          (write-line "$t=[IO.File]::ReadAllText($i)" f)
+          (write-line "$t=[regex]::Replace($t,'\\\\U\\+([0-9A-Fa-f]{4})',{param($m) [char]::ConvertFromUtf32([Convert]::ToInt32($m.Groups[1].Value,16))})" f)
+          (write-line "[IO.File]::WriteAllText($o,$t,(New-Object Text.UTF8Encoding $true))" f)
+          (close f)
+          (setq sh (vl-catch-all-apply 'vlax-create-object '("WScript.Shell")))
+          (if (not (vl-catch-all-error-p sh))
+            (progn
+              (setq r (vl-catch-all-apply 'vlax-invoke-method
+                        (list sh 'Run
+                              (strcat "powershell -NoProfile -ExecutionPolicy Bypass -File \"" ps "\" \"" tmp "\" \"" path "\"")
+                              0 :vlax-true)))
+              (vl-catch-all-apply 'vlax-release-object (list sh))
+              (setq ok (and (not (vl-catch-all-error-p r)) (= r 0)))
+            )
+          )
+        )
+      )
+      (vl-file-delete tmp)
+      ok
     )
+    nil
   )
 )
 
@@ -1472,7 +1486,7 @@
   (setq csvPath (getfiled "L\U+01B0u file th\U+1ED1ng k\U+00EA CSV (Excel)" defName "csv" 1))
   (if csvPath
     (progn
-      (setq lines (list "sep=," "STT,Km,B\U+00EAn,T\U+00EAn l\U+1EDBp,\U+0110\U+1ED9 ch\U+1EB7t,Chi\U+1EC1u d\U+00E0y (m),Cao \U+0111\U+1ED9 g\U+1EA7n (m),Cao \U+0111\U+1ED9 xa (m),B\U+1EC1 r\U+1ED9ng (m),C\U+00E1ch tim g\U+1EA7n (m),C\U+00E1ch tim xa (m),Di\U+1EC7n t\U+00EDch (m2)"))
+      (setq lines (list "sep=," "STT,T\U+00EAn c\U+1ECDc,Km,B\U+00EAn,T\U+00EAn l\U+1EDBp,\U+0110\U+1ED9 ch\U+1EB7t,Chi\U+1EC1u d\U+00E0y (m),Cao \U+0111\U+1ED9 g\U+1EA7n (m),Cao \U+0111\U+1ED9 xa (m),B\U+1EC1 r\U+1ED9ng (m),C\U+00E1ch tim g\U+1EA7n (m),C\U+00E1ch tim xa (m),Di\U+1EC7n t\U+00EDch (m2)"))
       (setq stt 1 sumArea 0.0)
       (foreach row allRows
         (setq lines
@@ -1481,7 +1495,7 @@
         (setq sumArea (+ sumArea (nth 6 row)))
         (setq stt (1+ stt))
       )
-      (setq lines (append lines (list (strcat "T\U+1ED4NG C\U+1ED8NG,,,,,,,,,,," (rtos sumArea 2 prec)))))
+      (setq lines (append lines (list (strcat "T\U+1ED4NG C\U+1ED8NG,,,,,,,,,,,," (rtos sumArea 2 prec)))))
       (if (PL:WriteUtf8 csvPath lines)
         (prompt (strcat "\n\U+0110\U+00E3 xu\U+1EA5t file CSV th\U+00E0nh c\U+00F4ng: " csvPath))
         (if (setq f (open csvPath "w"))
@@ -1525,6 +1539,19 @@
       (set_tile "h_k98" "0.2")
     )
   )
+)
+
+;; Ten coc tu text mat cat dang "Coc: C1\PKm: 8+020.00" -> "C1"; "" neu khong co
+(defun PL:ExtractCocName (s / pos seg r)
+  (setq r "")
+  (while (and s (/= s ""))
+    (if (setq pos (vl-string-search "\\P" s))
+      (setq seg (substr s 1 pos) s (substr s (+ pos 3)))
+      (setq seg s s nil))
+    (if (and (= r "") (wcmatch seg "*[Cc]*[Cc]:*") (not (wcmatch (strcase seg) "*KM*")))
+      (setq r (vl-string-trim " \t" (substr seg (+ (vl-string-position 58 seg) 2)))))
+  )
+  r
 )
 
 ;; Tim ly trinh dang "9+640", "Km10+53,47" trong chuoi -> met, hoac nil
@@ -1908,7 +1935,7 @@
             )
           )
           (if (not dup)
-            (setq res (cons (list km (car pt) (cadr pt)) res))
+            (setq res (cons (list km (car pt) (cadr pt) (PL:ExtractCocName (cdr (assoc 1 d)))) res))
           )
         )
       )
@@ -2008,7 +2035,7 @@
             (setq hr (PL:ProcessHatchSS doc ms hs regIdx))
             (setq *PL:CX* nil *PL:SEC* nil *PL:MSS* nil)
             (PL:CheckCivil (car sec))
-            (setq rows (append rows (mapcar (quote (lambda (rw) (PL:RowWithKm rw (car sec)))) (car hr))) temps (append (cadr hr) temps) regIdx (caddr hr))
+            (setq rows (append rows (mapcar (quote (lambda (rw) (PL:RowWithKm rw (car sec) (nth 3 sec)))) (car hr))) temps (append (cadr hr) temps) regIdx (caddr hr))
           )
         )
         (setq k (1+ k))
@@ -2286,7 +2313,7 @@
 )
 
 (prompt "\n==================================================================")
-(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.6.0")
+(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.6.1")
 (prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET")
 (prompt "\n==================================================================")
 (princ)

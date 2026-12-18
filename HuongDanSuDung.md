@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.6.0)
+# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.6.1)
 
 Bộ công cụ gồm:
 - `PhanLop.lsp`: Chương trình AutoLISP/Visual LISP chính (tích hợp sẵn cơ chế tự tạo DCL dự phòng nếu không tìm thấy file `.dcl`).
@@ -9,7 +9,7 @@ Bộ công cụ gồm:
 ## 1. Cài đặt
 
 **Cách khuyến nghị (bản cài):**
-1. Đóng AutoCAD, chạy `PhanLop-Setup-2.6.0.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
+1. Đóng AutoCAD, chạy `PhanLop-Setup-2.6.1.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
 2. Mở lại AutoCAD: tab **Phân Lớp** xuất hiện trên Ribbon, LISP tự nạp mỗi lần khởi động. Không cần `APPLOAD`, không cần nhớ lệnh.
 
 **Gỡ cài đặt:** Settings → Apps → *PhanLop* → Uninstall (hoặc xóa thư mục `%APPDATA%\Autodesk\ApplicationPlugins\PhanLop.bundle`).

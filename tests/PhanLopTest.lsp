@@ -174,6 +174,8 @@
   (T:Eq "CsvQ thuong" "abc" (PL:CsvQ "abc"))
   (T:Eq "CsvQ dau phay" "\"a,b\"" (PL:CsvQ "a,b"))
   (T:Eq "JoinComma" "a,\"b,c\",d" (PL:JoinComma '("a" "b,c" "d")))
+  (T:Eq "Ten coc tu MTEXT" "C1" (PL:ExtractCocName "C\U+1ECDc: C1\\PKm: 8+020.00"))
+  (T:Eq "Ten coc khi khong co" "" (PL:ExtractCocName "Km: 8+020.00"))
   ;; Cau hinh
   (setq *PL:CFG* (PL:DefaultConfig))
   (PL:SetCfg "h_k95" 0.3)

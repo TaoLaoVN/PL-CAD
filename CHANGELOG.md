@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.6.1
+
+- Them cot "Ten coc" (sau STT) vao bang thong ke CAD va CSV, doc tu dong "Coc: C1" trong text mat cat (de trong neu khong co).
+- Sua loi xuat CSV mat dau tieng Viet (hien dau ?): ghi UTF-8 co BOM qua PowerShell.
+
 ## 2.6.0
 
 - Them 2 cot "Cao do gan/xa" (ben canh chieu day): cao do mat tren lop tai vi tri cach tim gan va xa, tinh tu text "MSS: +x.xx" cua mat cat. Cao do goc lay theo canh tren 3DFACE ngay duoi text MSS (khong co thi lay Y cua text).
