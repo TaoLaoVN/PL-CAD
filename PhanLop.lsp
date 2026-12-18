@@ -1422,7 +1422,7 @@
 )
 
 (defun PL:WriteUtf8 (path lines / tmp ps f sh r ok)
-  ;; write-line cua AutoLISP ghi ky tu ngoai ASCII thanh "\U+XXXX"; PowerShell doi lai thanh ky tu that va luu UTF-8 co BOM
+  ;; write-line cua AutoLISP ghi ky tu ngoai ASCII thanh "\U+XXXX"; PowerShell doi lai thanh ky tu that va luu UTF-16 co BOM, phan cach tab
   ;; (Excel doc dung tieng Viet). ADODB.Stream khong dung duoc vi doi chuoi qua ANSI lam mat dau. Tra ve T neu thanh cong.
   (setq tmp (strcat path ".tmp") ps (strcat (getenv "TEMP") "\\pl_utf8.ps1"))
   (if (setq f (open tmp "w"))
@@ -1434,7 +1434,8 @@
           (write-line "param($i,$o)" f)
           (write-line "$t=[IO.File]::ReadAllText($i)" f)
           (write-line "$t=[regex]::Replace($t,'\\\\U\\+([0-9A-Fa-f]{4})',{param($m) [char]::ConvertFromUtf32([Convert]::ToInt32($m.Groups[1].Value,16))})" f)
-          (write-line "[IO.File]::WriteAllText($o,$t,(New-Object Text.UTF8Encoding $true))" f)
+          (write-line "$r=foreach($l in ($t -split '\\r?\\n')){ if($l -ne '' -and $l -ne 'sep=,'){ (([regex]::Split($l,',(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)') | ForEach-Object { if($_.StartsWith('\"')){$_.Substring(1,$_.Length-2).Replace('\"\"','\"')}else{$_} }) -join [char]9) } }" f)
+          (write-line "[IO.File]::WriteAllText($o,(($r -join \"`r`n\")+\"`r`n\"),(New-Object Text.UnicodeEncoding $false,$true))" f)
           (close f)
           (setq sh (vl-catch-all-apply 'vlax-create-object '("WScript.Shell")))
           (if (not (vl-catch-all-error-p sh))

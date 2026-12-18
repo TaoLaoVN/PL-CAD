@@ -3,7 +3,7 @@
 ## 2.6.1
 
 - Them cot "Ten coc" (sau STT) vao bang thong ke CAD va CSV, doc tu dong "Coc: C1" trong text mat cat (de trong neu khong co).
-- Sua loi xuat CSV mat dau tieng Viet (hien dau ?): ghi UTF-8 co BOM qua PowerShell.
+- Sua loi xuat CSV mat dau tieng Viet (hien dau ?): xuat UTF-16 (phan cach tab) qua PowerShell de Excel doc dung dau.
 
 ## 2.6.0
 
