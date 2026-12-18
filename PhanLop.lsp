@@ -611,7 +611,7 @@
 ;;; 6. XU LY MOT POLYLINE KIN
 ;;; ----------------------------------------------------------------------------
 (setq *PL:CX* nil)
-(setq *PL:SEC* nil)
+(setq *PL:SEC* nil *PL:SECS* nil)
 (setq *PL:MSS* nil) ; (y-mat-so-sanh cao-do-mat-so-sanh) cua mat cat dang xu ly
 
 (defun PL:US ()
@@ -619,8 +619,20 @@
   (cond ((= (PL:GetCfg "unit_mode") 1) 1000.0) ((= (PL:GetCfg "unit_mode") 2) 100.0) (T 1.0))
 )
 
+;;; Mat cat gan nhat (theo X) voi diem (x,y) trong cung hang mat cat; T neu la mat cat (kx,ky)
+(defun PL:OwnedBySec (x y kx ky / bd s dx ok)
+  (setq ok T dx (abs (- x kx)))
+  (foreach s *PL:SECS*
+    (if (and (< (abs (- (cadr s) kx)) (* 80.0 (PL:US)))
+             (> (abs (- (cadr s) kx)) 1e-6)
+             (< (abs (- (caddr s) ky)) (* 15.0 (PL:US)))
+             (< (abs (- x (cadr s))) dx))
+      (setq ok nil)))
+  ok
+)
+
 (defun PL:PntIntervals (kx ky / ss i d p q xa xb lst res cur)
-  ;; Hop cac khoang X cua dim PNT-* (CUT/FILL/XLMDC) trong mat cat, da sap xep va gop chong lan
+  ;; Hop cac khoang X cua dim PNT-* (CUT/FILL/XLMDC) cua RIENG mat cat nay (bo dim cua mat cat ke ben), da sap xep va gop chong lan
   (setq i 0)
   (setq ss (ssget "_C" (list (- kx (* 42.0 (PL:US))) (- ky (* 15.0 (PL:US)))) (list (+ kx (* 42.0 (PL:US))) (+ ky (* 3.0 (PL:US)))) '((0 . "DIMENSION") (8 . "PNT-*"))))
   (while (and ss (< i (sslength ss)))
@@ -628,7 +640,7 @@
     (if (and p q)
       (progn
         (setq xa (min (cadr p) (cadr q)) xb (max (cadr p) (cadr q)))
-        (if (> (- xb xa) 1e-4)
+        (if (and (> (- xb xa) 1e-4) (PL:OwnedBySec (* 0.5 (+ xa xb)) (caddr p) kx ky))
           (setq lst (cons (list xa xb) lst)))))
     (setq i (1+ i))
   )
@@ -978,28 +990,37 @@
 )
 
 ;;; Tim text mat so sanh "MSS: +9.00" trong cua so mat cat -> (y-text cao-do) hoac nil
-(defun PL:FindMSS (kx ky / ss i d v)
-  (setq ss (ssget "_C" (list (- kx 42.0) (- ky 15.0)) (list (+ kx 42.0) (+ ky 3.0)) '((0 . "TEXT,MTEXT"))) i 0 v nil)
-  (while (and ss (null v) (< i (sslength ss)))
+(defun PL:FindMSS (kx ky / ss i d v best bd tv dist)
+  ;; Cua so rong (bang thong ke TN nam sau duoi mat cat), chon text MSS gan tim mat cat nhat
+  (setq ss (ssget "_C" (list (- kx (* 60.0 (PL:US))) (- ky (* 80.0 (PL:US)))) (list (+ kx (* 60.0 (PL:US))) (+ ky (* 25.0 (PL:US)))) '((0 . "TEXT,MTEXT"))) i 0 best nil bd 1e99)
+  (while (and ss (< i (sslength ss)))
     (setq d (entget (ssname ss i)))
-    (if (and (vl-string-search "MSS" (strcase (cdr (assoc 1 d)))) (setq v (PL:MssValue (cdr (assoc 1 d)))))
-      (setq v (list (PL:MssBaseY d) v))
-      (setq v nil))
+    (if (and (vl-string-search "MSS" (strcase (cdr (assoc 1 d)))) (setq tv (PL:MssValue (cdr (assoc 1 d))))
+             (PL:OwnedBySec (cadr (assoc 10 d)) (caddr (assoc 10 d)) kx ky))
+      (progn
+        (setq dist (+ (abs (- (cadr (assoc 10 d)) kx)) (* 0.25 (abs (- (caddr (assoc 10 d)) ky)))))
+        (if (null (PL:MssFaceY d)) (setq dist (+ dist 1e6))) ; MSS that luon nam sat 3DFACE: uu tien text co 3DFACE
+        (if (< dist bd) (setq bd dist best (list d tv)))))
     (setq i (1+ i))
   )
-  v
+  (if best (list (PL:MssBaseY (car best)) (cadr best)) nil)
 )
 
 ;;; Y chuan cua MSS: canh tren 3DFACE (khung bang TN) ngay duoi text MSS; khong co -> Y cua text
-(defun PL:MssBaseY (d / tx ty ss j yy best)
+(defun PL:MssFaceY (d / tx ty ss j yy best)
+  ;; canh tren 3DFACE ngay duoi text MSS, nil neu khong co
   (setq tx (cadr (assoc 10 d)) ty (caddr (assoc 10 d)) best nil)
-  (setq ss (ssget "_C" (list (- tx 0.5) (- ty 4.0)) (list (+ tx 0.5) (+ ty 0.2)) '((0 . "3DFACE"))) j 0)
+  (setq ss (ssget "_C" (list (- tx 0.5) (- ty (* 4.0 (PL:US)))) (list (+ tx 0.5) (+ ty 0.2)) '((0 . "3DFACE"))) j 0)
   (while (and ss (< j (sslength ss)))
     (setq yy (apply 'max (mapcar 'caddr (vl-remove-if-not '(lambda (x) (member (car x) '(10 11 12 13))) (entget (ssname ss j))))))
     (if (and (<= yy (+ ty 0.1)) (or (null best) (> yy best))) (setq best yy))
     (setq j (1+ j))
   )
-  (if best best ty)
+  best
+)
+
+(defun PL:MssBaseY (d / y)
+  (if (setq y (PL:MssFaceY d)) y (caddr (assoc 10 d)))
 )
 
 ;;; Cao do mat tren lop (do sau dTop duoi be mat env) tai cach tim `dist` (m) ve ben sg (-1 trai / +1 phai)
@@ -1067,7 +1088,7 @@
                                         lyrLine lyrText drawLine
                                         prefix txtH prec lblFmt numTopDown
                                         results item zBot zTop dTop dBot dMid kLbl sliceReg layerReg boolRes areaRaw areaM2
-                                        midPt tx ty cent idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx env plPts aligned maxD hasCor pntInts pntReg iv subReg baseArea layerSum halfL halfR)
+                                        midPt tx ty cent idxNum idxStr lblStr txtObj regionLbl sideRows sd si x1 x2 cx env plPts aligned maxD hasCor pntInts pntFail pntReg iv subReg baseArea layerSum halfL halfR)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
   (setq plObj (vlax-ename->vla-object plEnt))
   (if (/= (vla-get-Closed plObj) :vlax-true)
@@ -1095,7 +1116,7 @@
           )
 
           ;; Cat pham vi vung dap theo vung dim PNT-* neu co
-          (setq pntInts (if *PL:SEC* (PL:PntIntervals (car *PL:SEC*) (cadr *PL:SEC*)) nil))
+          (setq pntFail nil pntInts (if *PL:SEC* (PL:PntIntervals (car *PL:SEC*) (cadr *PL:SEC*)) nil))
           (if pntInts
             (progn
               (setq pntReg nil)
@@ -1113,7 +1134,8 @@
               )
               (if pntReg
                 (progn
-                  (vl-catch-all-apply 'vla-Boolean (list baseReg acIntersection pntReg))
+                  (if (vl-catch-all-error-p (vl-catch-all-apply 'vla-Boolean (list baseReg acIntersection pntReg)))
+                    (progn (setq pntFail T) (prompt "\n  [Loi] Khong cat duoc vung dap theo dim PNT.")))
                   (if (not (vlax-erased-p pntReg)) (vl-catch-all-apply 'vla-Delete (list pntReg)))
                 )
               )
@@ -1121,7 +1143,7 @@
           )
 
           (setq baseArea (vl-catch-all-apply 'vla-get-Area (list baseReg)))
-          (if (or (vl-catch-all-error-p baseArea) (<= baseArea 1e-6))
+          (if (or pntFail (vl-catch-all-error-p baseArea) (<= baseArea 1e-6))
             (progn
               (if (and baseReg (not (vlax-erased-p baseReg))) (vl-catch-all-apply 'vla-Delete (list baseReg)))
               (setq *PL:SKIP* (1+ (if *PL:SKIP* *PL:SKIP* 0)))
@@ -2017,7 +2039,7 @@
   (setq secs (PL:Sections ss))
   (if secs
     (progn
-      (setq saved0 *PL:CFG* subs (PL:SplitBySection ss secs) k 0)
+      (setq saved0 *PL:CFG* subs (PL:SplitBySection ss secs) k 0 *PL:SECS* secs)
       (prompt (strcat "\n[MCN] T\U+00ECm th\U+1EA5y " (itoa (length secs)) " m\U+1EB7t c\U+1EAFt (m\U+1ED7i c\U+1ECDc m\U+1ED9t Km)."))
       (foreach sec secs
         (setq *PL:CFG* saved0 *PL:SAND* nil *PL:SANDY* nil)
@@ -2041,7 +2063,7 @@
         )
         (setq k (1+ k))
       )
-      (setq *PL:CFG* saved0 *PL:SAND* nil *PL:SANDY* nil)
+      (setq *PL:CFG* saved0 *PL:SAND* nil *PL:SANDY* nil *PL:SECS* nil)
       (list rows temps regIdx)
     )
     nil
