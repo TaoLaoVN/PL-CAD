@@ -52,6 +52,9 @@
     (cons "hc_all"       0)       ; PLHUUCO: 1 = liet ke ca coc khong co vet huu co
     (cons "hc_table"     1)       ; PLHUUCO: 1 = chen bang CAD
     (cons "hc_csv"       0)       ; PLHUUCO: 1 = xuat CSV
+    ;; Quy tac nhan hatch (r1_ = PLHUUCO, r2_ = PLDAONEN): kieu / mau / layer, moi tieu chi co co bat-tat
+    (cons "r1_pat"       "ANSI37") (cons "r1_pat_on" 1) (cons "r1_col" "")        (cons "r1_col_on" 0) (cons "r1_lay" "") (cons "r1_lay_on" 0)
+    (cons "r2_pat"       "ANSI31") (cons "r2_pat_on" 1) (cons "r2_col" "ACI:5")   (cons "r2_col_on" 1) (cons "r2_lay" "") (cons "r2_lay_on" 0)
   )
 )
 
@@ -2443,6 +2446,24 @@
 ;;;    Quet nhieu mat cat cung luc: moi hatch vet huu co -> cach tim + cao do tai bien trai/phai.
 ;;;    Khoang cach (m) am = ben trai tim, duong = ben phai. Cao do tinh theo text MSS cua mat cat.
 ;;; ----------------------------------------------------------------------------
+(defun PL:LoopsArea (loops / tot pts n i p q a2)
+  ;; tong dien tich cac vong (shoelace); 0 = hatch rong
+  (setq tot 0.0)
+  (foreach pts loops
+    (setq n (length pts) i 0 a2 0.0)
+    (while (< i n)
+      (setq p (nth i pts) q (nth (rem (1+ i) n) pts))
+      (setq a2 (+ a2 (- (* (car p) (cadr q)) (* (car q) (cadr p)))))
+      (setq i (1+ i)))
+    (setq tot (+ tot (abs (/ a2 2.0)))))
+  tot
+)
+
+(defun PL:HcBetter (a b)
+  ;; a 'tot hon' b: cao hon (mac dinh) hoac thap hon (*PL:HCLOW* = lay canh duoi hatch)
+  (if *PL:HCLOW* (< a b) (> a b))
+)
+
 (defun PL:HuuCoExtent (loops / pts p xmin xmax tol yl yr)
   ;; (xmin xmax y-tren-tai-bien-trai y-tren-tai-bien-phai) cua cac vong bien
   (setq pts (apply 'append loops))
@@ -2450,8 +2471,8 @@
   (setq tol 1e-6)
   ;; diem ngoai cung (x nho nhat / lon nhat); neu nhieu diem cung x thi lay diem cao hon
   (foreach p pts
-    (if (<= (car p) (+ xmin tol)) (if (or (null yl) (> (cadr p) yl)) (setq yl (cadr p))))
-    (if (>= (car p) (- xmax tol)) (if (or (null yr) (> (cadr p) yr)) (setq yr (cadr p))))
+    (if (<= (car p) (+ xmin tol)) (if (or (null yl) (PL:HcBetter (cadr p) yl)) (setq yl (cadr p))))
+    (if (>= (car p) (- xmax tol)) (if (or (null yr) (PL:HcBetter (cadr p) yr)) (setq yr (cadr p))))
   )
   (list xmin xmax yl yr)
 )
@@ -2464,11 +2485,11 @@
       (setq p (nth i pts) q (nth (rem (1+ i) n) pts))
       (cond
         ((and (< (abs (- (car p) (car q))) 1e-9) (< (abs (- (car p) x)) 1e-6))
-          (setq y (max (cadr p) (cadr q))))
+          (setq y (if *PL:HCLOW* (min (cadr p) (cadr q)) (max (cadr p) (cadr q)))))
         ((and (/= (car p) (car q)) (<= (min (car p) (car q)) x) (>= (max (car p) (car q)) x))
           (setq y (+ (cadr p) (* (- (cadr q) (cadr p)) (/ (- x (car p)) (- (car q) (car p)))))))
         (T (setq y nil)))
-      (if (and y (or (null best) (> y best))) (setq best y))
+      (if (and y (or (null best) (PL:HcBetter y best))) (setq best y))
       (setq i (1+ i))))
   best
 )
@@ -2480,7 +2501,7 @@
       (if (if (< sg 0) (<= (car p) (+ cx 1e-6)) (>= (car p) (- cx 1e-6)))
         (if (or (null best)
                 (if (< sg 0) (> (car p) (+ (car best) 1e-6)) (< (car p) (- (car best) 1e-6)))
-                (and (< (abs (- (car p) (car best))) 1e-6) (> (cadr p) (cadr best))))
+                (and (< (abs (- (car p) (car best))) 1e-6) (PL:HcBetter (cadr p) (cadr best))))
           (setq best p)))))
   best
 )
@@ -2539,8 +2560,21 @@
   )
 )
 
+(defun PL:HuuCoCsvName (rows / kms lo hi)
+  ;; ThongKe_<VetHuuCo|DaoNenDuong>[_KmA_KmB].csv - them khoang Km de khong trung ten file
+  (setq kms (vl-remove-if-not 'numberp (mapcar 'car rows)))
+  (strcat "ThongKe_" *PL:HCFILE*
+          (if kms
+            (progn
+              (setq lo (apply 'min kms) hi (apply 'max kms))
+              (if (< (- hi lo) 0.005)
+                (strcat "_Km" (PL:FmtKm lo))
+                (strcat "_Km" (PL:FmtKm lo) "_Km" (PL:FmtKm hi))))
+            "")
+          ".csv"))
+
 (defun PL:HuuCoCsv (rows prec / path lines stt row f ln)
-  (setq path (getfiled "L\U+01B0u CSV ph\U+1EA1m vi v\U+00E9t h\U+1EEFu c\U+01A1" (strcat (getvar "DWGPREFIX") "ThongKe_VetHuuCo.csv") "csv" 1))
+  (setq path (getfiled (strcat "L\U+01B0u CSV ph\U+1EA1m vi " *PL:HCNAME*) (strcat (getvar "DWGPREFIX") (PL:HuuCoCsvName rows)) "csv" 1))
   (if path
     (progn
       (setq lines (list "sep=," (PL:JoinComma (PL:HuuCoHeader))) stt 1)
@@ -2568,6 +2602,14 @@
       "    : edit_box { key = \"prec\"; label = \"S\U+1ED1 ch\U+1EEF s\U+1ED1 th\U+1EADp ph\U+00E2n:\"; edit_width = 6; }"
       "    : edit_box { key = \"txt_h\"; label = \"Chi\U+1EC1u cao ch\U+1EEF b\U+1EA3ng:\"; edit_width = 8; }"
       "  }"
+      "  : boxed_column {"
+      "    label = \"Quy t\U+1EAFc nh\U+1EADn hatch\";"
+      "    : toggle { key = \"r_pat_on\"; label = \"Theo ki\U+1EC3u hatch\"; }"
+      "    : toggle { key = \"r_col_on\"; label = \"Theo m\U+00E0u\"; }"
+      "    : toggle { key = \"r_lay_on\"; label = \"Theo layer\"; }"
+      "    : text { key = \"rule_txt\"; width = 46; }"
+      "    : button { key = \"pick_sample\"; label = \"Ch\U+1ECDn hatch m\U+1EABu...\"; width = 22; }"
+      "  }"
       "  spacer;"
       "  : row { fixed_width = true; alignment = centered;"
       "    : button { key = \"accept\"; label = \"  TI\U+1EBEP T\U+1EE4C (OK)  \"; is_default = true; width = 18; }"
@@ -2577,53 +2619,150 @@
   (PL:WriteUtf8 path lines)
 )
 
-(defun PL:ShowHuuCoDialog (/ dclPath dclId res prec txth)
-  (setq dclPath (findfile "PhanLop.dcl"))
-  (setq dclId (if dclPath (load_dialog dclPath) -1))
-  (if (or (< dclId 0) (not (new_dialog "huuco_dlg" dclId)))
-    (progn
-      (if (>= dclId 0) (unload_dialog dclId))
-      (setq dclPath (strcat (getvar "TEMPPREFIX") "PhanLop_huuco.dcl"))
-      (PL:WriteHuuCoDCL dclPath)
-      (setq dclId (load_dialog dclPath))
-      (if (not (new_dialog "huuco_dlg" dclId))
-        (progn (alert "Kh\U+00F4ng th\U+1EC3 m\U+1EDF h\U+1ED9p tho\U+1EA1i V\U+00E9t h\U+1EEFu c\U+01A1!") (setq dclId nil)))))
-  (if (null dclId)
-    nil
-    (progn
-      (set_tile "hc_all"   (itoa (PL:GetCfg "hc_all")))
-      (set_tile "hc_table" (itoa (PL:GetCfg "hc_table")))
-      (set_tile "hc_csv"   (itoa (PL:GetCfg "hc_csv")))
-      (set_tile "prec"     (itoa (PL:GetCfg "prec")))
-      (set_tile "txt_h"    (rtos (PL:GetCfg "txt_h") 2 4))
-      (action_tile "accept"
-        (strcat "(PL:SetCfg \"hc_all\" (atoi (get_tile \"hc_all\")))"
-                "(PL:SetCfg \"hc_table\" (atoi (get_tile \"hc_table\")))"
-                "(PL:SetCfg \"hc_csv\" (atoi (get_tile \"hc_csv\")))"
-                "(setq prec (atoi (get_tile \"prec\")) txth (atof (get_tile \"txt_h\")))"
-                "(PL:SetCfg \"prec\" (max 0 (min 6 prec)))"
-                "(PL:SetCfg \"txt_h\" (if (> txth 0.0) txth 0.2))"
-                "(PL:SaveConfigToEnv)(done_dialog 1)"))
-      (action_tile "cancel" "(done_dialog 0)")
-      (setq res (start_dialog))
-      (unload_dialog dclId)
-      (= res 1))))
+(defun PL:ShowHuuCoDialog (/ dclPath dclId res prec txth go)
+  (setq go T)
+  (while go
+    (setq go nil dclPath (findfile "PhanLop.dcl"))
+    (setq dclId (if dclPath (load_dialog dclPath) -1))
+    (if (or (< dclId 0) (not (new_dialog "huuco_dlg" dclId)))
+      (progn
+        (if (>= dclId 0) (unload_dialog dclId))
+        (setq dclPath (strcat (getvar "TEMPPREFIX") "PhanLop_huuco.dcl"))
+        (PL:WriteHuuCoDCL dclPath)
+        (setq dclId (load_dialog dclPath))
+        (if (not (new_dialog "huuco_dlg" dclId))
+          (progn (alert "Kh\U+00F4ng th\U+1EC3 m\U+1EDF h\U+1ED9p tho\U+1EA1i V\U+00E9t h\U+1EEFu c\U+01A1!") (setq dclId nil)))))
+    (if (null dclId)
+      (setq res 0)
+      (progn
+        (set_tile "hc_all"   (itoa (PL:GetCfg "hc_all")))
+        (set_tile "hc_table" (itoa (PL:GetCfg "hc_table")))
+        (set_tile "hc_csv"   (itoa (PL:GetCfg "hc_csv")))
+        (set_tile "prec"     (itoa (PL:GetCfg "prec")))
+        (set_tile "txt_h"    (rtos (PL:GetCfg "txt_h") 2 4))
+        (set_tile "r_pat_on" (itoa (PL:RC "pat_on")))
+        (set_tile "r_col_on" (itoa (PL:RC "col_on")))
+        (set_tile "r_lay_on" (itoa (PL:RC "lay_on")))
+        (set_tile "rule_txt" (strcat "M\U+1EABu: " (PL:RC "pat") " | " (PL:ColorKeyText (PL:RC "col")) " | layer " (if (= (PL:RC "lay") "") "-" (PL:RC "lay"))))
+        (setq *PL:SAVEDLG*
+          (strcat "(PL:SetCfg \"hc_all\" (atoi (get_tile \"hc_all\")))"
+                  "(PL:SetCfg \"hc_table\" (atoi (get_tile \"hc_table\")))"
+                  "(PL:SetCfg \"hc_csv\" (atoi (get_tile \"hc_csv\")))"
+                  "(PL:RS \"pat_on\" (atoi (get_tile \"r_pat_on\")))"
+                  "(PL:RS \"col_on\" (atoi (get_tile \"r_col_on\")))"
+                  "(PL:RS \"lay_on\" (atoi (get_tile \"r_lay_on\")))"
+                  "(setq prec (atoi (get_tile \"prec\")) txth (atof (get_tile \"txt_h\")))"
+                  "(PL:SetCfg \"prec\" (max 0 (min 6 prec)))"
+                  "(PL:SetCfg \"txt_h\" (if (> txth 0.0) txth 0.2))"
+                  "(PL:SaveConfigToEnv)"))
+        (action_tile "accept" (strcat *PL:SAVEDLG* "(done_dialog 1)"))
+        (action_tile "pick_sample" (strcat *PL:SAVEDLG* "(done_dialog 2)"))
+        (action_tile "cancel" "(done_dialog 0)")
+        (setq res (start_dialog))
+        (unload_dialog dclId)
+        (if (= res 2) (progn (PL:PickHatchSample) (setq go T))))))
+  (= res 1))
 
 (defun C:PLHUUCO ()
-  (setq *PL:HCPAT* "ANSI37"
+  (setq *PL:HCLOW* nil *PL:HCRULE* "r1_" *PL:HCFILE* "VetHuuCo"
         *PL:HCNAME* "v\U+00E9t h\U+1EEFu c\U+01A1"
         *PL:HCTITLE* "B\U+1EA2NG TH\U+1ED0NG K\U+00CA PH\U+1EA0M VI V\U+00C9T H\U+1EEEU C\U+01A0 - ")
   (PL:HuuCoRun)
 )
 
 (defun C:PLDAONEN ()
-  (setq *PL:HCPAT* "ANSI31"
+  (setq *PL:HCLOW* T *PL:HCRULE* "r2_" *PL:HCFILE* "DaoNenDuong"
         *PL:HCNAME* "\U+0111\U+00E0o n\U+1EC1n \U+0111\U+01B0\U+1EDDng"
         *PL:HCTITLE* "B\U+1EA2NG TH\U+1ED0NG K\U+00CA PH\U+1EA0M VI \U+0110\U+00C0O N\U+1EC0N \U+0110\U+01AF\U+1EDCNG - ")
   (PL:HuuCoRun)
 )
 
-(defun PL:HuuCoRun (/ doc ms ss lst e ctr secs idx sec us cache mss loops ext rows prec txtH insPt kw
+;; ---- Quy tac nhan hatch: kieu + mau + layer (moi tieu chi bat/tat) ----
+(defun PL:RC (k) (PL:GetCfg (strcat *PL:HCRULE* k)))
+(defun PL:RS (k v) (PL:SetCfg (strcat *PL:HCRULE* k) v))
+
+(defun PL:EntColorKey (e / d c ld)
+  ;; mau thuc cua doi tuong: "RGB:n" (true color) | "ACI:n" | "ByBlock"; ByLayer -> mau cua layer
+  (setq d (entget e))
+  (cond
+    ((assoc 420 d) (strcat "RGB:" (itoa (cdr (assoc 420 d)))))
+    (T
+      (setq c (if (assoc 62 d) (cdr (assoc 62 d)) 256))
+      (cond
+        ((= c 256)
+          (setq ld (tblsearch "LAYER" (cdr (assoc 8 d))))
+          (cond
+            ((and ld (assoc 420 ld)) (strcat "RGB:" (itoa (cdr (assoc 420 ld)))))
+            (ld (strcat "ACI:" (itoa (abs (cdr (assoc 62 ld))))))
+            (T "ACI:7")))
+        ((= c 0) "ByBlock")
+        (T (strcat "ACI:" (itoa (abs c))))))))
+
+(defun PL:ColorKeyText (k)
+  (cond ((= k "") "?") ((wcmatch k "ACI:*") (strcat "m\U+00E0u " (substr k 5))) ((wcmatch k "RGB:*") (strcat "true color " (substr k 5))) (T k)))
+
+(defun PL:RuleText (/ l)
+  (setq l nil)
+  (if (= (PL:RC "pat_on") 1) (setq l (cons (strcat "ki\U+1EC3u " (PL:RC "pat")) l)))
+  (if (= (PL:RC "col_on") 1) (setq l (cons (PL:ColorKeyText (PL:RC "col")) l)))
+  (if (= (PL:RC "lay_on") 1) (setq l (cons (strcat "layer " (PL:RC "lay")) l)))
+  (if l
+    (PL:JoinWith (reverse l) " + ")
+    "m\U+1ECDi hatch (kh\U+00F4ng l\U+1ECDc)")
+)
+
+(defun PL:JoinWith (lst sep / out x)
+  (setq out "")
+  (foreach x lst (setq out (if (= out "") x (strcat out sep x))))
+  out
+)
+
+(defun PL:HatchMatches (e / d)
+  (setq d (entget e))
+  (and (or (/= (PL:RC "pat_on") 1) (= (strcase (cdr (assoc 2 d))) (strcase (PL:RC "pat"))))
+       (or (/= (PL:RC "lay_on") 1) (= (strcase (cdr (assoc 8 d))) (strcase (PL:RC "lay"))))
+       (or (/= (PL:RC "col_on") 1) (= (PL:EntColorKey e) (PL:RC "col")))))
+
+(defun PL:FilterHatchSS (ss / out e i)
+  (setq out (ssadd) i 0)
+  (repeat (sslength ss)
+    (setq e (ssname ss i) i (1+ i))
+    (if (PL:HatchMatches e) (ssadd e out)))
+  (if (> (sslength out) 0) out nil)
+)
+
+(defun PL:PickHatchSample (/ r e d)
+  (setq r (entsel "\nCh\U+1ECDn hatch m\U+1EABu: "))
+  (cond
+    ((null r) nil)
+    ((/= (cdr (assoc 0 (setq d (entget (car r))))) "HATCH") (alert "\U+0110\U+1ED1i t\U+01B0\U+1EE3ng \U+0111\U+00E3 ch\U+1ECDn kh\U+00F4ng ph\U+1EA3i Hatch!") nil)
+    (T
+      (PL:RS "pat" (cdr (assoc 2 d)))
+      (PL:RS "col" (PL:EntColorKey (car r)))
+      (PL:RS "lay" (cdr (assoc 8 d)))
+      (PL:RS "pat_on" 1) (PL:RS "col_on" 1) (PL:RS "lay_on" 1)
+      (PL:SaveConfigToEnv)
+      T)))
+
+(defun PL:HuuCoMerge (rows / out r k hit n f)
+  ;; Gop cac hatch cung mat cat + cung ben thanh 1 dong: gan = gan tim nhat, xa = xa tim nhat
+  (foreach r rows
+    (if (and (nth 3 r) (nth 5 r))
+      (progn
+        (setq k (list (car r) (cadr r) (nth 2 r)) hit nil)
+        (foreach o out
+          (if (and (null hit) (nth 3 o) (equal (list (car o) (cadr o) (nth 2 o)) k)) (setq hit o)))
+        (if hit
+          (progn
+            (setq n (if (< (nth 3 r) (nth 3 hit)) (list (nth 3 r) (nth 4 r)) (list (nth 3 hit) (nth 4 hit)))
+                  f (if (> (nth 5 r) (nth 5 hit)) (list (nth 5 r) (nth 6 r)) (list (nth 5 hit) (nth 6 hit))))
+            (setq out (subst (list (car hit) (cadr hit) (nth 2 hit) (car n) (cadr n) (car f) (cadr f)) hit out)))
+          (setq out (cons r out))))
+      (setq out (cons r out))))
+  (reverse out)
+)
+
+(defun PL:HuuCoRun (/ hx1 hx2 dimR dss de dd d13 d14 di dr doc ms ss lst e ctr secs idx sec us cache mss loops ext rows prec txtH insPt kw
                     x1 x2 y1 y2 skip cx dL dR eL eR yc pL pR nL nR used kwAll i *error*)
   (vl-load-com)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
@@ -2635,8 +2774,12 @@
     (princ))
   (if (PL:ShowHuuCoDialog)
     (progn
-      (prompt (strcat "\nCh\U+1ECDn c\U+00E1c hatch " *PL:HCPAT* " " *PL:HCNAME* " (nhi\U+1EC1u m\U+1EB7t c\U+1EAFt c\U+00F9ng l\U+00FAc): "))
-      (setq ss (ssget (list '(0 . "HATCH") (cons 2 *PL:HCPAT*) '(-4 . "<NOT") '(8 . "PL_*") '(-4 . "NOT>"))))))
+      (prompt (strcat "\nCh\U+1ECDn c\U+00E1c hatch " *PL:HCNAME* " [" (PL:RuleText) "] (nhi\U+1EC1u m\U+1EB7t c\U+1EAFt c\U+00F9ng l\U+00FAc): "))
+      (setq ss (ssget '((0 . "HATCH") (-4 . "<NOT") (8 . "PL_*") (-4 . "NOT>"))))
+      (if ss
+        (progn
+          (setq ss (PL:FilterHatchSS ss))
+          (if (null ss) (prompt "\nKh\U+00F4ng c\U+00F3 hatch n\U+00E0o kh\U+1EDBp quy t\U+1EAFc."))))))
   (if ss
     (progn
       (PL:BeginSys doc)
@@ -2654,10 +2797,23 @@
         (progn
           (prompt (strcat "\nT\U+00ECm th\U+1EA5y " (itoa (length secs)) " m\U+1EB7t c\U+1EAFt, " (itoa (length lst)) " hatch."))
           (setq skip 0 used nil)
+          ;; pham vi dim tren layer PNT-CUT* theo tung mat cat: (idx xmin xmax)
+          (setq dimR nil)
+          (if (setq dss (ssget "_C" (list (- x1 (* 45.0 us)) (- y1 (* 60.0 us))) (list (+ x2 (* 45.0 us)) (+ y2 (* 60.0 us))) '((0 . "DIMENSION") (8 . "PNT-CUT*"))))
+            (foreach de (PL:SSToList dss)
+              (setq dd (entget de) d13 (cdr (assoc 13 dd)) d14 (cdr (assoc 14 dd)))
+              (if (and d13 d14 (setq di (PL:SecIndex (car d13) (cadr d13) secs)))
+                (setq dimR (cons (list di (min (car d13) (car d14)) (max (car d13) (car d14))) dimR)))))
           (foreach e lst
             (setq ctr (PL:HatchCenter e) idx (if ctr (PL:SecIndex (car ctr) (cadr ctr) secs) nil)
                   loops (PL:HatchOuterPts e))
-            (if (and idx loops)
+            ;; co dim PNT-CUT trong mat cat: bo hatch co tam nam ngoai moi dim
+            (if (and idx loops (setq dr (vl-remove-if-not '(lambda (v) (= (car v) idx)) dimR)))
+              (progn
+                (setq hx1 (apply 'min (mapcar 'car (apply 'append loops))) hx2 (apply 'max (mapcar 'car (apply 'append loops))))
+                (if (not (vl-some '(lambda (v) (and (< hx1 (- (caddr v) 1e-6)) (> hx2 (+ (cadr v) 1e-6)))) dr))
+                  (setq loops nil))))
+            (if (and idx loops (> (PL:LoopsArea loops) 1e-6))
               (progn
                 (setq sec (nth idx secs) used (cons idx used))
                 (if (assoc idx cache)
@@ -2698,8 +2854,9 @@
                 (setq i (1+ i)))))
           (if rows
             (progn
+              (setq rows (PL:HuuCoMerge rows))
               (setq rows (vl-sort rows '(lambda (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (or (< (nth 2 a) (nth 2 b)) (and (= (nth 2 a) (nth 2 b)) (< (if (nth 3 a) (nth 3 a) 0.0) (if (nth 3 b) (nth 3 b) 0.0)))))))))
-              (setq prec (PL:GetCfg "prec") txtH (PL:GetCfg "txt_h"))
+              (setq *PL:LASTROWS* rows) (setq prec (PL:GetCfg "prec") txtH (PL:GetCfg "txt_h"))
               (prompt (strcat "\n==> " (itoa (length rows)) " d\U+00F2ng k\U+1EBFt qu\U+1EA3. M\U+1ED7i b\U+00EAn tim m\U+1ED9t d\U+00F2ng; hatch n\U+1EB1m c\U+1EA3 2 b\U+00EAn \U+0111\U+01B0\U+1EE3c c\U+1EAFt t\U+1EA1i tim."))
               (if *PL:OLD_OSMODE* (setvar "OSMODE" *PL:OLD_OSMODE*))
               (if (= (PL:GetCfg "hc_table") 1)

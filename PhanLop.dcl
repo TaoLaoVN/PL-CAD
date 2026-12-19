@@ -224,6 +224,14 @@ huuco_dlg : dialog {
         : edit_box { key = "prec"; label = "Số chữ số thập phân:"; edit_width = 6; }
         : edit_box { key = "txt_h"; label = "Chiều cao chữ bảng:"; edit_width = 8; }
     }
+    : boxed_column {
+        label = "Quy tắc nhận hatch";
+        : toggle { key = "r_pat_on"; label = "Theo kiểu hatch"; }
+        : toggle { key = "r_col_on"; label = "Theo màu"; }
+        : toggle { key = "r_lay_on"; label = "Theo layer"; }
+        : text { key = "rule_txt"; width = 46; }
+        : button { key = "pick_sample"; label = "Chọn hatch mẫu..."; width = 22; }
+    }
     spacer;
     : row {
         fixed_width = true;
