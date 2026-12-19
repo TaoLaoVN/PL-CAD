@@ -57,7 +57,7 @@ Bộ công cụ gồm:
   - Kết quả nằm trên các layer riêng: `PL_DUONG_CHIA`, `PL_TEXT`, `PL_BANG_THONG_KE`. **Mỗi lần chạy, công cụ xóa kết quả cũ trên các layer này (chỉ trong Model Space)** sau khi bạn chọn xong đối tượng; có thể hoàn tác bằng `U`.
   - Hỗ trợ các mẫu Hatch phổ biến (`ANSI31`, `ANSI37`, `SOLID`, `NET`) với màu xen kẽ (phân biệt khu vực K98 và K95); tỷ lệ Hatch tự động nhân theo đơn vị vẽ (`m`/`cm`/`mm`).
 - **Chèn bảng thống kê CAD**: Tạo `AutoCAD Table` chuẩn gồm các cột `STT | Km | Bên | Tên lớp | Độ chặt | Chiều dày (m) | Bề rộng (m) | Cách tim gần (m) | Cách tim xa (m) | Diện tích (m2)` và dòng **Tổng cộng**.
-- **Xuất file CSV/Excel**: Lưu bảng thống kê ra file `.csv` (có dòng `sep=,` ở đầu để Excel mở đúng cột theo mọi thiết lập vùng Windows).
+- **Xuất file CSV/Excel**: Lưu bảng thống kê ra file `.csv` (có dòng `sep=,` ở đầu để Excel mở đúng cột theo mọi thiết lập vùng Windows). Tên gợi ý: `ThongKe_PhanLop_Km<từ>_Km<đến>.csv` (một cọc: `ThongKe_PhanLop_Km<km>.csv`) để không trùng tên giữa các đoạn.
 
 ### Lưu ý khi sử dụng
 - Lisp cắt phân lớp theo phương ngang song song trục X (tăng theo trục Y của hệ tọa độ WCS), áp dụng cho mặt cắt ngang vẽ trong mặt phẳng XY.
