@@ -1,6 +1,6 @@
 # Nhật ký thay đổi
 
-## Chưa phát hành
+## 2.6.2
 
 - Them lenh PLDAONEN va nut ribbon "Dao nen duong": thong ke pham vi dao nen duong, cung cach lam voi PLHUUCO (mac dinh hatch ANSI31, mau blue).
 - Them quy tac nhan hatch cho PLHUUCO/PLDAONEN (kieu, mau, layer) va nut "Chon hatch mau" de luu quy tac.
