@@ -161,6 +161,10 @@ phanlop_dlg : dialog {
                 list = "Xuất cả hai bên\nChỉ bên Trái\nChỉ bên Phải";
                 edit_width = 24;
             }
+            : toggle {
+                key = "list_empty";
+                label = "Liệt kê cả cọc không có lớp (bảng + CSV)";
+            }
         }
     }
 
@@ -204,5 +208,27 @@ phanlop_dlg : dialog {
             is_cancel = true;
             width = 14;
         }
+    }
+}
+
+// ============================================================================
+// Hộp thoại Vét hữu cơ (lệnh PLHUUCO)
+// ============================================================================
+huuco_dlg : dialog {
+    label = "PHẠM VI THEO MẶT CẮT";
+    : boxed_column {
+        label = "Tùy chọn";
+        : toggle { key = "hc_all"; label = "Liệt kê cả cọc không có hatch"; }
+        : toggle { key = "hc_table"; label = "Chèn bảng thống kê CAD"; }
+        : toggle { key = "hc_csv"; label = "Xuất file CSV/Excel"; }
+        : edit_box { key = "prec"; label = "Số chữ số thập phân:"; edit_width = 6; }
+        : edit_box { key = "txt_h"; label = "Chiều cao chữ bảng:"; edit_width = 8; }
+    }
+    spacer;
+    : row {
+        fixed_width = true;
+        alignment = centered;
+        : button { key = "accept"; label = "  TIẾP TỤC (OK)  "; is_default = true; width = 18; }
+        : button { key = "cancel"; label = "Hủy bỏ"; is_cancel = true; width = 12; }
     }
 }
