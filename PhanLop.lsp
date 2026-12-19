@@ -51,11 +51,16 @@
   )
 )
 
+(setq *PL:DEFCFG* nil)
 (defun PL:GetCfg (key / it)
   ;; Khoa chua co trong *PL:CFG* (nap lai ban moi trong cung phien) -> lay gia tri mac dinh
+  ;; (cache bang mac dinh: ham nay duoc goi rat nhieu lan trong vong lap)
   (if (setq it (assoc key *PL:CFG*))
     (cdr it)
-    (cdr (assoc key (PL:DefaultConfig)))
+    (progn
+      (if (null *PL:DEFCFG*) (setq *PL:DEFCFG* (PL:DefaultConfig)))
+      (cdr (assoc key *PL:DEFCFG*))
+    )
   )
 )
 
@@ -640,14 +645,14 @@
   )
 )
 
-(defun PL:ClipPtsToSpans (plPts spans / res n i p q xa ya xb yb iv a b dx t0)
+(defun PL:ClipPtsToSpans (plPts spans / res l p q xa ya xb yb iv a b dx t0)
   ;; Lay cac dinh plPts nam trong spans + giao diem bien tai mep spans
   (if (null spans)
     plPts
     (progn
-      (setq n (length plPts) i 0)
-      (while (< i n)
-        (setq p (nth i plPts) q (nth (rem (1+ i) n) plPts))
+      (setq l plPts)
+      (while l
+        (setq p (car l) q (if (cdr l) (cadr l) (car plPts)))
         (setq xa (car p) ya (cadr p) xb (car q) yb (cadr q))
         (foreach iv spans
           (setq a (car iv) b (cadr iv))
@@ -665,7 +670,7 @@
             )
           )
         )
-        (setq i (1+ i))
+        (setq l (cdr l))
       )
       (if res res plPts)
     )
@@ -723,20 +728,9 @@
   segs
 )
 
-(defun PL:CoridorEnv (x1 x2 yLo yHi / segs xs x ys res sg)
+(defun PL:CoridorEnv (x1 x2 yLo yHi)
   ;; bien duoi cung cua BK-CORIDOR trong [x1,x2]: list (x y) tang dan theo x
-  (setq segs (PL:EnvSegs x1 x2 yLo yHi))
-  (foreach sg segs (setq xs (cons (car sg) (cons (caddr sg) xs))))
-  (setq xs (vl-sort xs '<))
-  (foreach x xs
-    (if (or (null res) (> (- x (car (car res))) 1e-4))
-      (progn
-        (setq ys nil)
-        (foreach sg segs
-          (if (and (<= (- (car sg) 1e-6) x) (>= (+ (caddr sg) 1e-6) x))
-            (setq ys (cons (+ (cadr sg) (* (/ (- (cadddr sg) (cadr sg)) (- (caddr sg) (car sg))) (- x (car sg)))) ys))))
-        (if ys (setq res (cons (list x (apply 'min ys)) res))))))
-  (reverse res)
+  (PL:EnvSweep (PL:EnvSegs x1 x2 yLo yHi) nil)
 )
 
 (defun PL:EnvPolyline (ms env / n arr i pt)
@@ -795,25 +789,49 @@
   (setq stp (if (= (vla-get-ObjectName plObj) "AcDbPolyline") 2 3))
   (setq cl (vlax-safearray->list (vlax-variant-value (vla-get-Coordinates plObj))))
   (while cl
-    (setq pts (append pts (list (list (car cl) (cadr cl)))))
+    (setq pts (cons (list (car cl) (cadr cl)) pts))
     (setq cl (if (= stp 2) (cddr cl) (cdddr cl))))
-  pts
+  (reverse pts)
 )
 
-(defun PL:AlignEnvAndDepths (env plPts minX maxX minY maxY / d0 d maxD p)
+;;; Y cua bien env tai nhieu X cung luc: pts da sap xep tang theo X (list (x y ...)).
+;;; Tra list (envY - y) cua tung diem, cung thu tu pts. Quet 1 luot O(n+m), cung cong thuc PL:EnvAtX.
+(defun PL:EnvDepths (env pts / rest n x p q dx ey res xl pt)
+  (setq n (length env) rest env xl (car (last env)))
+  (foreach pt pts
+    (setq x (car pt))
+    (while (and (cdr rest) (cdr (cdr rest)) (< (car (cadr rest)) x))
+      (setq rest (cdr rest)))
+    (cond
+      ((<= x (car (car env)))
+       (setq p (car env) q (cadr env) dx (- (car q) (car p)))
+       (setq ey (if (> (abs dx) 1e-9) (+ (cadr p) (* (/ (- (cadr q) (cadr p)) dx) (- x (car p)))) (cadr p))))
+      ((>= x xl)
+       (setq q (last env) p (nth (- n 2) env) dx (- (car q) (car p)))
+       (setq ey (if (> (abs dx) 1e-9) (+ (cadr q) (* (/ (- (cadr q) (cadr p)) dx) (- x (car q)))) (cadr q))))
+      (T
+       (setq p (car rest) q (cadr rest) dx (- (car q) (car p)))
+       (setq ey (if (> (abs dx) 1e-9) (+ (cadr p) (* (/ (- (cadr q) (cadr p)) dx) (- x (car p)))) (cadr p))))
+    )
+    (setq res (cons (- ey (cadr pt)) res))
+  )
+  (reverse res)
+)
+
+(defun PL:AlignEnvAndDepths (env plPts minX maxX minY maxY / d0 d maxD p sp ds)
   ;; Can bien env tiep xuc dinh cao nhat cua vung dap va tinh chieu sau lon nhat theo phuong Y
   (if (>= (length env) 2)
     (progn
+      ;; min / max cua do sau khong phu thuoc thu tu diem -> sap theo X de quet 1 luot
+      (setq sp (vl-sort plPts '(lambda (a b) (< (car a) (car b)))))
       (setq d0 nil)
-      (foreach p plPts
-        (setq d (- (PL:EnvAtX env (car p)) (cadr p)))
+      (foreach d (PL:EnvDepths env sp)
         (if (or (null d0) (< d d0)) (setq d0 d))
       )
       (if d0 (setq env (PL:ShiftEnv env d0)))
       (setq env (PL:ExtendEnv env (- minX 10.0) (+ maxX 10.0)))
       (setq maxD 0.0)
-      (foreach p plPts
-        (setq d (- (PL:EnvAtX env (car p)) (cadr p)))
+      (foreach d (PL:EnvDepths env sp)
         (if (> d maxD) (setq maxD d))
       )
       (list env maxD T)
@@ -910,9 +928,34 @@
   )
 )
 
-(defun PL:SideInfo (reg sg half / cpy hc ar mn mx res ok)
+(defun PL:SideInfo (reg sg half / cpy hc ar mn mx res ok cx bb fast)
   ;; Tra ve (dien_tich_tho x1 x2) cua phan Region o ben sg (-1 trai, 1 phai, 0 ca hai)
   ;; half: Region nua mat phang da dung san (1 lan / vung), chi Copy ra de giao
+  ;; Nhanh: lop nam tron mot ben tim (theo bbox) -> khong can Copy/Boolean (tiet kiem phan lon thoi gian ACIS)
+  (setq cx *PL:CX* fast nil)
+  (if (and (/= sg 0) half cx)
+    (progn
+      (setq bb (vl-catch-all-apply 'vla-GetBoundingBox (list reg 'mn 'mx)))
+      (if (not (vl-catch-all-error-p bb))
+        (progn
+          (setq mn (vlax-safearray->list mn) mx (vlax-safearray->list mx))
+          (cond
+            ((if (< sg 0) (<= (car mx) (- cx 1e-4)) (>= (car mn) (+ cx 1e-4)))
+             ;; tron ben sg
+             (setq ar (vl-catch-all-apply 'vla-get-Area (list reg)) fast T)
+             (if (and (not (vl-catch-all-error-p ar)) (> ar 1e-6))
+               (setq res (list ar (car mn) (car mx)))))
+            ((if (< sg 0) (>= (car mn) (+ cx 1e-4)) (<= (car mx) (- cx 1e-4)))
+             ;; tron ben doi dien -> rong
+             (setq fast T res nil))
+          )
+        )
+      )
+    )
+  )
+  (if fast
+    res
+  (progn
   (setq cpy (vl-catch-all-apply 'vla-Copy (list reg)) ok T)
   (if (vl-catch-all-error-p cpy)
     nil
@@ -948,6 +991,8 @@
       (if (not (vlax-erased-p cpy)) (vl-catch-all-apply 'vla-Delete (list cpy)))
       res
     )
+  )
+  )
   )
 )
 
@@ -1032,11 +1077,35 @@
         (rtos (nth 6 row) 2 prec))
 )
 
-(defun PL:UpperEnv (rawPts x1 x2 / n i p q xa ya xb yb tmp m segs xs x ys res sg)
+;;; Duong bao theo quet (sweep) tu danh sach doan (xa ya xb yb) co xa<xb.
+;;; useMax = T: lay y lon nhat (bao tren), nil: y nho nhat. Tra list (x y) tang dan theo x.
+;;; O(n log n) thay vi O(n^2) (moi x chi xet cac doan dang bao phu x).
+(defun PL:EnvSweep (segs useMax / xs x sg ptr act ys y res)
+  (foreach sg segs (setq xs (cons (car sg) (cons (caddr sg) xs))))
+  (setq xs  (vl-sort xs '<)
+        ptr (vl-sort segs '(lambda (a b) (< (car a) (car b)))))
+  (foreach x xs
+    (if (or (null res) (> (- x (car (car res))) 1e-4))
+      (progn
+        (while (and ptr (<= (- (car (car ptr)) 1e-6) x))
+          (setq act (cons (car ptr) act) ptr (cdr ptr)))
+        (setq act (vl-remove-if-not '(lambda (s) (>= (+ (caddr s) 1e-6) x)) act))
+        (setq y nil)
+        (foreach sg act
+          (setq ys (+ (cadr sg) (* (/ (- (cadddr sg) (cadr sg)) (- (caddr sg) (car sg))) (- x (car sg)))))
+          (if (or (null y) (if useMax (> ys y) (< ys y))) (setq y ys)))
+        (if y (setq res (cons (list x y) res)))
+      )
+    )
+  )
+  (reverse res)
+)
+
+(defun PL:UpperEnv (rawPts x1 x2 / l p q xa ya xb yb tmp m segs)
   ;; Duong bao tren (top boundary) cua vung dap trong dai X [x1,x2]: list (x y) tang dan theo x
-  (setq n (length rawPts) i 0)
-  (while (< i n)
-    (setq p (nth i rawPts) q (nth (rem (1+ i) n) rawPts))
+  (setq l rawPts)
+  (while l
+    (setq p (car l) q (if (cdr l) (cadr l) (car rawPts)))
     (setq xa (car p) ya (cadr p) xb (car q) yb (cadr q))
     (if (> xa xb) (setq tmp xa xa xb xb tmp tmp ya ya yb yb tmp))
     (if (and (> (- xb xa) 1e-6) (< xa x2) (> xb x1))
@@ -1047,19 +1116,9 @@
         (setq segs (cons (list xa ya xb yb) segs))
       )
     )
-    (setq i (1+ i))
+    (setq l (cdr l))
   )
-  (foreach sg segs (setq xs (cons (car sg) (cons (caddr sg) xs))))
-  (setq xs (vl-sort xs '<))
-  (foreach x xs
-    (if (or (null res) (> (- x (car (car res))) 1e-4))
-      (progn
-        (setq ys nil)
-        (foreach sg segs
-          (if (and (<= (- (car sg) 1e-6) x) (>= (+ (caddr sg) 1e-6) x))
-            (setq ys (cons (+ (cadr sg) (* (/ (- (cadddr sg) (cadr sg)) (- (caddr sg) (car sg))) (- x (car sg)))) ys))))
-        (if ys (setq res (cons (list x (apply 'max ys)) res))))))
-  (reverse res)
+  (PL:EnvSweep segs T)
 )
 
 (defun PL:ProcessPolyline (doc ms plEnt regionIdx / plObj regArr baseReg minPt maxPt minX minY maxX maxY
@@ -1648,12 +1707,12 @@
 ;;; Doc bien hatch truc tiep tu DXF (khong dung lenh AutoCAD) -> polyline kin tam (ename) hoac nil
 (defun PL:Dist2d (a b) (distance (list (car a) (cadr a)) (list (car b) (cadr b))))
 
-(defun PL:PolyArea (pts / s n i p q)
-  (setq s 0.0 n (length pts) i 0)
-  (while (< i n)
-    (setq p (nth i pts) q (nth (rem (1+ i) n) pts))
+(defun PL:PolyArea (pts / s l p q)
+  (setq s 0.0 l pts)
+  (while l
+    (setq p (car l) q (if (cdr l) (cadr l) (car pts)))
     (setq s (+ s (- (* (car p) (cadr q)) (* (car q) (cadr p)))))
-    (setq i (1+ i))
+    (setq l (cdr l))
   )
   (abs (/ s 2.0))
 )
@@ -1662,8 +1721,9 @@
   (cond
     ((/= 0 (logand flag 2))
       (foreach it items
-        (if (= (car it) 10) (setq pts (append pts (list (list (cadr it) (caddr it))))))
+        (if (= (car it) 10) (setq pts (cons (list (cadr it) (caddr it)) pts)))
       )
+      (setq pts (reverse pts))
     )
     (T
       ;; tach thanh cac nhom theo ma 72 (kieu canh)
@@ -1733,18 +1793,19 @@
 )
 
 ;; Danh sach cac vong bien ngoai cua Hatch, moi vong la danh sach diem ((x y) ...)
-(defun PL:HatchOuterPts (ent / d it loops cur flag outers allPls pts pe)
+(defun PL:HatchOuterPts (ent / d it loops cur curF curI flag outers allPls pts pe)
   ;; Lay tat ca cac vong bien ngoai cua Hatch (tranh bo sot vung roi nhau, loc bo dao ben trong)
+  ;; Moi vong: (flag . cac-muc-DXF); gom bang cons + reverse (tranh append O(n^2))
   (setq d (entget ent))
   (foreach it d
     (cond
-      ((= (car it) 92) (if cur (setq loops (cons cur loops))) (setq cur (list (cdr it))))
-      ((and cur (= (car it) 97)) (setq loops (cons cur loops)) (setq cur nil))
-      ((and cur (member (car it) '(72 73 93 10 11 40 50 51)))
-        (setq cur (append cur (list it))))
+      ((= (car it) 92) (if curF (setq loops (cons (cons curF (reverse curI)) loops))) (setq curF (cdr it) curI nil))
+      ((and curF (= (car it) 97)) (setq loops (cons (cons curF (reverse curI)) loops)) (setq curF nil curI nil))
+      ((and curF (member (car it) '(72 73 93 10 11 40 50 51)))
+        (setq curI (cons it curI)))
     )
   )
-  (if cur (setq loops (cons cur loops)))
+  (if curF (setq loops (cons (cons curF (reverse curI)) loops)))
   (foreach cur loops
     (setq flag (car cur) pts (PL:LoopPts flag (cdr cur)))
     (if (and pts (>= (length pts) 3) (> (PL:PolyArea pts) 1e-4))
@@ -2031,7 +2092,7 @@
 )
 
 ;; Phan lop tung mat cat theo Km rieng. Tra (rows temps regIdx) hoac nil neu khong co text Km
-(defun PL:RunSections (doc ms ss regIdx / secs subs k hs p rows temps hr saved0 sec refY)
+(defun PL:RunSections (doc ms ss regIdx / secs subs k hs p rows temps hr saved0 sec refY t1)
   (setq secs (PL:Sections ss))
   (if secs
     (progn
@@ -2051,7 +2112,9 @@
             (setq *PL:CX* (cadr sec))
             (setq *PL:SEC* (list (cadr sec) (caddr sec)))
             (setq *PL:MSS* (if (caddr sec) (PL:FindMSS (cadr sec) (caddr sec)) nil))
+            (setq t1 (getvar "MILLISECS"))
             (setq hr (PL:ProcessHatchSS doc ms hs regIdx))
+            (prompt (strcat "\n   [Thoi gian] " (rtos (/ (- (getvar "MILLISECS") t1) 1000.0) 2 1) " s"))
             (setq *PL:CX* nil *PL:SEC* nil *PL:MSS* nil)
             (PL:CheckCivil (car sec))
             (setq rows (append rows (mapcar (quote (lambda (rw) (PL:RowWithKm rw (car sec) (nth 3 sec)))) (car hr))) temps (append (cadr hr) temps) regIdx (caddr hr))

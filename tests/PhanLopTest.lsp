@@ -162,6 +162,16 @@
   (setq env (PL:UpperEnv '((0.0 0.0) (10.0 0.0) (10.0 2.0) (0.0 3.0)) 0.0 10.0))
   (T:Near "UpperEnv hinh thang x=0" 3.0 (cadr (car env)) 0.000000001)
   (T:Near "UpperEnv hinh thang x=10" 2.0 (cadr (last env)) 0.000000001)
+  ;; EnvDepths (quet 1 luot) phai khop EnvAtX tung diem
+  (setq env '((0.0 0.0) (4.0 2.0) (6.0 8.0) (10.0 10.0)))
+  (setq pp '((-3.0 1.0) (0.0 0.0) (2.0 5.0) (4.0 1.0) (5.0 7.0) (6.0 0.0) (9.0 3.0) (10.0 2.0) (14.0 -1.0)))
+  (T:Eq "EnvDepths = EnvAtX"
+        (mapcar '(lambda (p) (rtos (- (PL:EnvAtX env (car p)) (cadr p)) 2 6)) pp)
+        (mapcar '(lambda (d) (rtos d 2 6)) (PL:EnvDepths env pp)))
+  ;; UpperEnv: tam giac + chu L (nhieu doan chong x)
+  (setq env (PL:UpperEnv '((0.0 0.0) (10.0 0.0) (10.0 4.0) (5.0 4.0) (5.0 8.0) (0.0 8.0)) 0.0 10.0))
+  (T:Near "UpperEnv chu L x=2" 8.0 (cadr (car env)) 0.000000001)
+  (T:Near "UpperEnv chu L x=10" 4.0 (cadr (last env)) 0.000000001)
   (setq env (PL:ExtendEnv '((0.0 0.0) (10.0 10.0)) -5.0 15.0))
   (T:Near "ExtendEnv dau" -5.0 (cadr (car env)) 0.000000001)
   (T:Near "ExtendEnv cuoi" 15.0 (cadr (last env)) 0.000000001)
