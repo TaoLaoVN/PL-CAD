@@ -1565,8 +1565,17 @@
   )
 )
 
-(defun PL:ExportCSV (allRows prec / defName csvPath f row sumArea stt lines)
-  (setq defName (strcat (getvar "DWGPREFIX") "ThongKe_PhanLop.csv"))
+(defun PL:ExportCSV (allRows prec / kms lo hi defName csvPath f row sumArea stt lines)
+  (setq kms (vl-remove-if-not 'numberp (mapcar '(lambda (r) (nth 7 r)) allRows)))
+  (setq defName (strcat (getvar "DWGPREFIX") "ThongKe_PhanLop"
+                        (if kms
+                          (progn
+                            (setq lo (apply 'min kms) hi (apply 'max kms))
+                            (if (< (- hi lo) 0.005)
+                              (strcat "_Km" (PL:FmtKm lo))
+                              (strcat "_Km" (PL:FmtKm lo) "_Km" (PL:FmtKm hi))))
+                          "")
+                        ".csv"))
   (setq csvPath (getfiled "L\U+01B0u file th\U+1ED1ng k\U+00EA CSV (Excel)" defName "csv" 1))
   (if csvPath
     (progn
