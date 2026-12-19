@@ -1,5 +1,14 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+
+- Them lenh PLDAONEN va nut ribbon "Dao nen duong": thong ke pham vi dao nen duong, cung cach lam voi PLHUUCO (mac dinh hatch ANSI31, mau blue).
+- Them quy tac nhan hatch cho PLHUUCO/PLDAONEN (kieu, mau, layer) va nut "Chon hatch mau" de luu quy tac.
+- Ten CSV: ThongKe_<VetHuuCo|DaoNenDuong>_Km<tu>_Km<den>.csv.
+- Gop thanh 1 dong moi ben tim cho moi coc (gan = nho nhat, xa = lon nhat).
+- PLDAONEN: cao do lay tai diem day cua hatch o bien; chi nhan hatch chong len pham vi dim layer PNT-CUT*.
+- Bo qua hatch rong (dien tich 0).
+
 ## 2.6.1
 
 - Them cot "Ten coc" (sau STT) vao bang thong ke CAD va CSV, doc tu dong "Coc: C1" trong text mat cat (de trong neu khong co).

@@ -29,6 +29,8 @@ Bộ công cụ gồm:
 | **`PHANLOP`** hoặc **`PLP`** | Mở hộp thoại cấu hình đầy đủ và thực hiện phân lớp (không đè lệnh tắt `PL` của `PLINE`). |
 | **`PLQ`** | Chạy nhanh phân lớp theo cấu hình đã lưu gần nhất (không cần mở lại hộp thoại), rất tiện khi làm hàng loạt trắc ngang. |
 | **`PLRESET`** | Khôi phục toàn bộ thông số về mặc định ban đầu. |
+| **`PLHUUCO`** | Thống kê phạm vi vét hữu cơ nhiều mặt cắt (hatch ANSI37 mặc định): mỗi bên tim một dòng, gồm khoảng cách và cao độ biên gần/xa. |
+| **`PLDAONEN`** | Thống kê phạm vi đào nền đường, cùng cách làm với `PLHUUCO` (mặc định hatch ANSI31, màu xanh blue). Có nút "Đào nền đường" trên tab Phân lớp. |
 
 ---
 
@@ -66,6 +68,17 @@ Bộ công cụ gồm:
 
 ### Chế độ "Chọn Hatch có sẵn"
 Dùng cho bản vẽ MCN lớn: chọn các Hatch đắp đất đã có, công cụ tự sinh Polyline biên bằng `HATCHGENERATEBOUNDARY`, phân lớp rồi xóa biên tạm. Không quét toàn bộ bản vẽ như `-BOUNDARY`. Nên thử trên bản sao / bản vẽ nhỏ trước và lưu file trước khi chạy.
+
+---
+
+### Thống kê phạm vi vét hữu cơ / đào nền đường (`PLHUUCO`, `PLDAONEN`)
+- Quét nhiều mặt cắt cùng lúc: chọn các hatch, lệnh tự tìm mặt cắt (text "Km"), cọc và dòng MSS để tính cao độ.
+- **Quy tắc nhận hatch** (trong hộp thoại, mỗi lệnh một bộ): theo kiểu hatch, màu, layer. Bấm "Chọn hatch mẫu" để lưu quy tắc từ một hatch có sẵn. Hatch trên layer `PL_*` và hatch rỗng luôn bị bỏ qua.
+- **Mỗi bên tim một dòng:** các hatch cùng bên được gộp; gần = khoảng cách nhỏ nhất, xa = lớn nhất. Hatch nằm vắt qua tim được cắt tại tim.
+- **Cao độ:** `PLHUUCO` lấy điểm cao nhất tại biên; `PLDAONEN` lấy điểm đáy tại biên.
+- **`PLDAONEN`:** nếu mặt cắt có dim layer `PNT-CUT*` thì chỉ nhận hatch chồng lên phạm vi các dim đó.
+- Hiển thị toàn bộ các mặt cắt trên màn hình trước khi chạy. Có tùy chọn liệt kê cả cọc không có hatch.
+- Tên file CSV: `ThongKe_<VetHuuCo|DaoNenDuong>_Km<từ>_Km<đến>.csv`.
 
 ---
 
