@@ -62,11 +62,15 @@ function New-Icon([int]$size, [string]$kind) {
     $gp = New-Object System.Drawing.Pen ([System.Drawing.Color]::ForestGreen), ([single][Math]::Max(1.5,3*$s))
     $g.DrawLine($gp, 16*$s, 26*$s, 16*$s, 10*$s); $g.DrawLine($gp, 16*$s, 18*$s, 9*$s, 11*$s); $g.DrawLine($gp, 16*$s, 15*$s, 23*$s, 8*$s)
   }
+  if ($kind -eq 'd') {   # mui ten xuong = dao
+    $dp = New-Object System.Drawing.Pen ([System.Drawing.Color]::Firebrick), ([single][Math]::Max(1.5,3*$s))
+    $g.DrawLine($dp, 16*$s, 6*$s, 16*$s, 24*$s); $g.DrawLine($dp, 9*$s, 17*$s, 16*$s, 25*$s); $g.DrawLine($dp, 23*$s, 17*$s, 16*$s, 25*$s)
+  }
   $g.Dispose(); return $bmp
 }
 $tmp = Join-Path $env:TEMP ('pl_cuix_' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
-foreach ($k in 'm','q','r','h') { foreach ($sz in 16,32) {
+foreach ($k in 'm','q','r','h','d') { foreach ($sz in 16,32) {
   $b = New-Icon $sz $k; $b.Save((Join-Path $tmp "PL_${k}_$sz.png"), [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose() } }
 
 # ---------- CUIx parts ----------
@@ -103,12 +107,13 @@ function Btn($uid, $mm, $text, $key) {
         </RibbonCommandButton>
 "@
 }
-$tM = 'Ph&#226;n l&#7899;p'; $tQ = 'Ch&#7841;y nhanh'; $tR = 'Kh&#244;i ph&#7909;c'; $tH = 'V&#233;t h&#7919;u c&#417;'
+$tM = 'Ph&#226;n l&#7899;p'; $tQ = 'Ch&#7841;y nhanh'; $tR = 'Kh&#244;i ph&#7909;c'; $tH = 'V&#233;t h&#7919;u c&#417;'; $tD = '&#272;&#224;o n&#7873;n &#273;&#432;&#7901;ng'
 $menuGroup = $hdr + "<MenuGroup $ns Name=`"PHANLOP`" DisplayName=`"PHANLOP`">`n  <MacroGroup Name=`"PhanLopMacros`" Citizen=`"A`">`n" +
   (Macro 'MM_190_PL001' 'XLS_190_PL001' $tM 'PHANLOP' 'M&#7903; h&#7897;p tho&#7841;i ph&#226;n l&#7899;p &#273;&#7845;t &#273;&#7855;p (PHANLOP / PLP)' 'm') + "`n" +
   (Macro 'MM_190_PL002' 'XLS_190_PL002' $tQ 'PLQ' 'Ch&#7841;y nhanh theo c&#7845;u h&#236;nh g&#7847;n nh&#7845;t (PLQ)' 'q') + "`n" +
   (Macro 'MM_190_PL003' 'XLS_190_PL003' $tR 'PLRESET' 'Kh&#244;i ph&#7909;c c&#7845;u h&#236;nh m&#7863;c &#273;&#7883;nh (PLRESET)' 'r') + "`n" +
-  (Macro 'MM_190_PL004' 'XLS_190_PL004' $tH 'PLHUUCO' 'T&#237;nh ph&#7841;m vi v&#233;t h&#7919;u c&#417; nhi&#7873;u m&#7863;t c&#7855;t (PLHUUCO)' 'h') +
+  (Macro 'MM_190_PL004' 'XLS_190_PL004' $tH 'PLHUUCO' 'T&#237;nh ph&#7841;m vi v&#233;t h&#7919;u c&#417; nhi&#7873;u m&#7863;t c&#7855;t (PLHUUCO)' 'h') + "`n" +
+  (Macro 'MM_190_PL005' 'XLS_190_PL005' $tD 'PLDAONEN' 'T&#237;nh ph&#7841;m vi &#273;&#224;o n&#7873;n &#273;&#432;&#7901;ng nhi&#7873;u m&#7863;t c&#7855;t, hatch ANSI31 (PLDAONEN)' 'd') +
   "`n  </MacroGroup>`n</MenuGroup>`n"
 
 $ribbon = $hdr + @"
@@ -123,6 +128,7 @@ $(Btn 'RBN_190_PL012' 'MM_190_PL001' $tM 'P')
 $(Btn 'RBN_190_PL013' 'MM_190_PL002' $tQ 'Q')
 $(Btn 'RBN_190_PL014' 'MM_190_PL003' $tR 'R')
 $(Btn 'RBN_190_PL016' 'MM_190_PL004' $tH 'H')
+$(Btn 'RBN_190_PL017' 'MM_190_PL005' $tD 'D')
       </RibbonRow>
       <RibbonPanelBreak UID="RBN_190_PL015" Id="AcRibbonPanelBreak">
         $rev
