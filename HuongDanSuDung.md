@@ -31,6 +31,7 @@ Bộ công cụ gồm:
 | **`PLRESET`** | Khôi phục toàn bộ thông số về mặc định ban đầu. |
 | **`PLHUUCO`** | Thống kê phạm vi vét hữu cơ nhiều mặt cắt (hatch ANSI37 mặc định): mỗi bên tim một dòng, gồm khoảng cách và cao độ biên gần/xa. |
 | **`PLDAONEN`** | Thống kê phạm vi đào nền đường, cùng cách làm với `PLHUUCO` (mặc định hatch ANSI31, màu xanh blue). Có nút "Đào nền đường" trên tab Phân lớp. |
+| **`PLAODUONG`** | Chia lớp thi công kết cấu áo đường (sỏi đỏ 2 × 15 cm, cấp phối đá dăm 2 × 20 cm, BTNC19 7 cm, BTNC12.5 5 cm) và xuất bảng thống kê. Có nút "Áo đường" trên tab Phân lớp. |
 
 ---
 
@@ -76,16 +77,28 @@ Dùng cho bản vẽ MCN lớn: chọn các Hatch đắp đất đã có, công 
 - **Quy tắc nhận hatch** (trong hộp thoại, mỗi lệnh một bộ): theo kiểu hatch, màu, layer. Bấm "Chọn hatch mẫu" để lưu quy tắc từ một hatch có sẵn. Hatch trên layer `PL_*` và hatch rỗng luôn bị bỏ qua.
 - **Mỗi bên tim một dòng:** các hatch cùng bên được gộp; gần = khoảng cách nhỏ nhất, xa = lớn nhất. Hatch nằm vắt qua tim được cắt tại tim.
 - **Cao độ:** `PLHUUCO` lấy điểm cao nhất tại biên; `PLDAONEN` lấy điểm đáy tại biên.
-- **`PLDAONEN`:** nếu mặt cắt có dim layer `PNT-CUT*` thì chỉ nhận hatch chồng lên phạm vi các dim đó.
+- **Phạm vi:** `PLHUUCO` lấy trọn bề rộng hatch, không giới hạn theo dim. `PLDAONEN` chỉ tính phần hatch nằm trong các dim `PNT-CUT*`; mặt cắt không có dim này thì bỏ qua.
 - Hiển thị toàn bộ các mặt cắt trên màn hình trước khi chạy. Có tùy chọn liệt kê cả cọc không có hatch.
 - Tên file CSV: `ThongKe_<VetHuuCo|DaoNenDuong>_Km<từ>_Km<đến>.csv`.
 
 ---
 
+### Phân lớp kết cấu áo đường (`PLAODUONG`)
+- Quét chọn các mặt cắt, **gồm cả text Km**; lệnh tự tìm áo đường hai bên tim. Không cần chọn hatch.
+- Sỏi đỏ chia 2 lớp 15 cm, cấp phối đá dăm (CPĐD) chia 2 lớp 20 cm. Mỗi loại: lớp dưới là `L2`, lớp trên là `L1`.
+- Hai lớp nhựa, mỗi loại 1 lớp: BTNC19 dày 7 cm, BTNC12.5 dày 5 cm. Phạm vi lấy theo line `BK-CORIDOR` ở độ sâu 0,12 m và 0,05 m dưới mặt đường thiết kế. Bề rộng không tính khe dải phân cách, nên có thể nhỏ hơn (xa − gần).
+- Đoạn trên mặt đường cũ chỉ có bù vênh (không vẽ BTNC19 dày 7 cm) không được tính vào BTNC19; lệnh không thống kê bù vênh.
+- Phạm vi lấy theo nét vẽ: đáy sỏi đỏ là polyline `BK-TN-TK`, đáy cấp phối là line `BK-CORIDOR` cao hơn 0,30 m. Diện tích = bề rộng × chiều dày lớp.
+- Bảng có các cột giống `PHANLOP`; cao độ là cao độ mặt trên của lớp. Số lẻ, chiều cao chữ, đơn vị vẽ và lựa chọn bên Trái/Phải lấy theo cấu hình `PHANLOP`.
+- Kết quả nằm trên layer riêng `PL_AD_DUONG_CHIA`, `PL_AD_TEXT`, `PL_AD_BANG`, không bị `PHANLOP` xóa. Chạy lại thì chỉ thay đường chia và tên lớp của các mặt cắt được chọn; bảng cũ phải tự xóa.
+
+---
+
 ## 4. Giới hạn đã biết
 
-- Mặt cắt vẽ trong mặt phẳng XY (WCS), không hỗ trợ UCS xoay. Từ bản 2.5.x các lớp chạy **song song với mặt trên của vùng đắp** (có thể nghiêng), cắt trong phạm vi các dim `PNT-*` của mặt cắt.
-- Các khoảng tìm dim/Km quanh text Km (±42 m ngang, 15 m dưới, 3 m trên) tính theo mét và nhân theo Đơn vị vẽ; cần bố cục khung bản vẽ giống bản vẽ mẫu.
+- Mặt cắt vẽ trong mặt phẳng XY (WCS), không hỗ trợ UCS xoay. Từ bản 2.5.x các lớp chạy **song song với mặt trên của vùng đắp** (có thể nghiêng), cắt trong phạm vi các dim `PNT-FILL*` của mặt cắt.
+- **Chỉ dim `PNT-FILL*` mới là vùng đắp.** Khi quét chọn kèm text Km (MCN tự động hoặc không áp dụng), mặt cắt không có dim này bị bỏ qua, không phân lớp; dim `PNT-CUT*` và `PNT-XLMDC*` không được tính.
+- Các khoảng tìm dim/Km quanh text Km (±42 m ngang, 7,5 m dưới, 3 m trên) tính theo mét và nhân theo Đơn vị vẽ; cần bố cục khung bản vẽ giống bản vẽ mẫu.
 - Cung tròn (bulge) của LWPOLYLINE được coi là đoạn thẳng khi lấy đường bao trên.
 - Sau mỗi vùng, nếu tổng diện tích các lớp lệch quá 1% so với vùng đắp, công cụ in cảnh báo trên dòng lệnh.
 - Vùng chọn phải là Polyline **kín**, không tự cắt nhau (Polyline hở bị bỏ qua). Cung tròn / spline trong biên được xử lý qua Region nên có thể sai số nhỏ.

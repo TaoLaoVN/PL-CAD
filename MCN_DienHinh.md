@@ -25,6 +25,13 @@ Quy tắc phân lớp cho PhanLop: từ mặt đất cũ lên đáy sỏi đỏ,
 
 Chưa xác nhận: ảnh hưởng của Hbv ≤ 15 cm lên phân lớp đắp.
 
+**Nhận biết phạm vi kết cấu áo đường trong bản vẽ** (đã kiểm tra 225 mặt cắt Km5–Km8):
+- Mặt đường thiết kế: polyline `BK-TN-TK` dài nhất, chạy qua tim.
+- Đáy áo đường: hai polyline `BK-TN-TK` khác (trái, phải), phần gần nằm ngang và thấp hơn mặt đường hơn 0,5 m (thường 0,82 m). Khoảng X của phần này là phạm vi áo đường làm mới.
+- Ranh giới các lớp: line `BK-CORIDOR` ở độ sâu 0,05 / 0,12 / 0,52 m.
+- Biên gần tim lấy theo nét đáy CPĐD dài nhất (line `BK-CORIDOR` cao hơn đáy sỏi đỏ 0,30 m); biên xa lấy theo polyline đáy. Cách này cho diện tích sỏi đỏ đúng bằng dòng "S. Đất sỏi đỏ ND" ở cả 225 mặt cắt.
+- Không dùng dim `PNT-CUT*` + `PNT-FILL*` để lấy phạm vi áo đường: 11 mặt cắt đầu cầu Km7+200 → Km7+340 có áo đường vào tới mép dải phân cách (1,30 m), rộng hơn dim.
+
 ## Loại 2 (Hbv = 15 ~ 65 cm)
 
 **Phạm vi áp dụng (đoạn đầu cầu):** Km7+160 → Km7+200; Km7+340 → Km7+400. (Đoạn Km9+640 → Km9+700 trước đây thuộc loại 2 nay thuộc loại 5.)

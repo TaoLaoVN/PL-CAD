@@ -1,5 +1,15 @@
 # Nhật ký thay đổi
 
+## Chua phat hanh
+
+- Them lenh PLAODUONG va nut ribbon "Ao duong": chia lop soi do (2 x 15 cm) va cap phoi da dam (2 x 20 cm), BTNC19 (7 cm), BTNC12.5 (5 cm), xuat bang thong ke giong PHANLOP.
+- PHANLOP: chi dim layer PNT-FILL* moi la vung dap (truoc day gop ca PNT-CUT, PNT-XLMDC). Mat cat co Km ma khong co dim PNT-FILL thi bo qua. Doc dim tren toan Model Space, khong phu thuoc vung dang hien thi.
+- PLDAONEN: pham vi = phan hatch nam trong cac dim PNT-CUT* (truoc day chi loc hatch, khong cat theo dim); mat cat khong co dim nay thi bo qua. PLHUUCO lay tron be rong hatch, khong gioi han theo dim.
+- PHANLOP: doc cao do MSS 1 lan cho ca luot chay (cung cach voi PLHUUCO), tranh thieu / sai cao do khi chon nhieu mat cat.
+- Sua loi PLHUUCO / PLDAONEN mat cot cao do, chay rat cham hoac khong ra du lieu khi chon nhieu mat cat (vuot gioi han so tap chon cua AutoCAD).
+- Sua loi mat cat lay nham dim cua mat cat ngay ben duoi (tim dim toi 7.5 m duoi text Km thay vi 15 m).
+- Sua loi PHANLOP, PLHUUCO, PLDAONEN khong mo duoc hop thoai khi AutoCAD khong tim thay PhanLop.dcl: DCL du phong bi ngat dong trong danh sach "Xuat bang/CSV" va bi ghi bang UTF-16 (nay la UTF-8).
+
 ## 2.6.2
 
 - Them lenh PLDAONEN va nut ribbon "Dao nen duong": thong ke pham vi dao nen duong, cung cach lam voi PLHUUCO (mac dinh hatch ANSI31, mau blue).
