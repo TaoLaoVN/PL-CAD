@@ -1,6 +1,6 @@
 # Nhật ký thay đổi
 
-## Chua phat hanh
+## 2.7.0
 
 - Them lenh PLAODUONG va nut ribbon "Ao duong": chia lop soi do (2 x 15 cm) va cap phoi da dam (2 x 20 cm), BTNC19 (7 cm), BTNC12.5 (5 cm), xuat bang thong ke giong PHANLOP.
 - PHANLOP: chi dim layer PNT-FILL* moi la vung dap (truoc day gop ca PNT-CUT, PNT-XLMDC). Mat cat co Km ma khong co dim PNT-FILL thi bo qua. Doc dim tren toan Model Space, khong phu thuoc vung dang hien thi.
