@@ -240,3 +240,30 @@ huuco_dlg : dialog {
         : button { key = "cancel"; label = "Hủy bỏ"; is_cancel = true; width = 12; }
     }
 }
+
+// ============================================================================
+// Hộp thoại Số liệu mương (lệnh PLMUONG)
+// ============================================================================
+muong_dlg : dialog {
+    label = "SỐ LIỆU MẶT CẮT MƯƠNG";
+    : boxed_column {
+        label = "Tùy chọn";
+        : toggle { key = "mg_table"; label = "Chèn bảng thống kê CAD"; }
+        : toggle { key = "mg_csv"; label = "Xuất file CSV/Excel"; }
+        : edit_box { key = "prec"; label = "Số chữ số thập phân:"; edit_width = 6; }
+        : edit_box { key = "txt_h"; label = "Chiều cao chữ bảng:"; edit_width = 8; }
+    }
+    : boxed_column {
+        label = "Kết cấu (đào = đáy mương - kết cấu)";
+        : edit_box { key = "mg_hday"; label = "Hạ đáy đào dưới đáy mương (m):"; edit_width = 8; }
+        : edit_box { key = "mg_mrong"; label = "Mở rộng đáy đào mỗi bên (m):"; edit_width = 8; }
+        : edit_box { key = "mg_tmai"; label = "Dày lớp mái, vuông góc (m):"; edit_width = 8; }
+    }
+    spacer;
+    : row {
+        fixed_width = true;
+        alignment = centered;
+        : button { key = "accept"; label = "  TIẾP TỤC (OK)  "; is_default = true; width = 18; }
+        : button { key = "cancel"; label = "Hủy bỏ"; is_cancel = true; width = 12; }
+    }
+}

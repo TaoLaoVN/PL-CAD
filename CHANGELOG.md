@@ -1,5 +1,13 @@
 # Nhật ký thay đổi
 
+## Chua phat hanh
+
+- Them lenh PLMUONG va nut ribbon "So lieu muong": quet cac MCN muong (text "Coc: ...\PKm: ...", bang CAO DO THIET KE / K/C LE THIET KE / CD TU NHIEN), xuat CSV moi coc: 2 diem day dao + 2 diem dinh dao (cach tim, cao do), B day dao, B dinh dao, CD day muong TK, L tam lat; cot Ghi chu danh dau MCN khac 5 diem / thieu so lieu.
+- PLMUONG chay giong PLHUUCO/PLDAONEN: hop thoai tuy chon (chen bang CAD layer PL_BANG_MUONG, xuat CSV, so le, chieu cao chu) -> quet chon -> chon diem dat bang -> luu CSV.
+- Ho dao doc tu polyline layer cpa trong MCN (day = day ho dam chan ke, dinh = day ho bo nen dinh ke), cao do quy doi qua polyline tn + hang CD tu nhien; quet chon them polyline cpa, tn.
+- MCN khong co cpa: lay theo polyline BK-TN-TK mau do (day = 2 diem thap nhat, dinh = 2 dau mut); khong co ca hai thi tinh theo thong so (ghi chu 'Khong co cpa'): day dao = day muong - 0.60 (dam chan ke 50 + lot 10), mo rong 0.10 moi ben; dinh dao = mai lui ra 0.10 vuong goc (tam BTCT). 3 thong so chinh duoc trong hop thoai.
+- Ten CSV: ThongKe_MuongMCN_Km<tu>_Km<den>.csv.
+
 ## 2.7.0
 
 - Them lenh PLAODUONG va nut ribbon "Ao duong": chia lop soi do (2 x 15 cm) va cap phoi da dam (2 x 20 cm), BTNC19 (7 cm), BTNC12.5 (5 cm), xuat bang thong ke giong PHANLOP.
