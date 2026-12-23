@@ -32,6 +32,9 @@ Bộ công cụ gồm:
 | **`PLHUUCO`** | Thống kê phạm vi vét hữu cơ nhiều mặt cắt (hatch ANSI37 mặc định): mỗi bên tim một dòng, gồm khoảng cách và cao độ biên gần/xa. |
 | **`PLDAONEN`** | Thống kê phạm vi đào nền đường, cùng cách làm với `PLHUUCO` (mặc định hatch ANSI31, màu xanh blue). Có nút "Đào nền đường" trên tab Phân lớp. |
 | **`PLAODUONG`** | Chia lớp thi công kết cấu áo đường (sỏi đỏ 2 × 15 cm, cấp phối đá dăm 2 × 20 cm, BTNC19 7 cm, BTNC12.5 5 cm) và xuất bảng thống kê. Có nút "Áo đường" trên tab Phân lớp. |
+| **`PLMUONG`** | Lấy số liệu 4 góc hố đào mương (2 đáy, 2 đỉnh: cách tim, cao độ) từ các MCN mương, xuất bảng và CSV. Nút "Số liệu mương", nhóm **Cống ngang**. |
+
+Tab **Phân Lớp** có 2 nhóm: **Đường GT** (các lệnh phân lớp, vét hữu cơ, đào nền, áo đường) và **Cống ngang** (`PLMUONG`).
 
 ---
 
@@ -91,6 +94,12 @@ Dùng cho bản vẽ MCN lớn: chọn các Hatch đắp đất đã có, công 
 - Phạm vi lấy theo nét vẽ: đáy sỏi đỏ là polyline `BK-TN-TK`, đáy cấp phối là line `BK-CORIDOR` cao hơn 0,30 m. Diện tích = bề rộng × chiều dày lớp.
 - Bảng có các cột giống `PHANLOP`; cao độ là cao độ mặt trên của lớp. Số lẻ, chiều cao chữ, đơn vị vẽ và lựa chọn bên Trái/Phải lấy theo cấu hình `PHANLOP`.
 - Kết quả nằm trên layer riêng `PL_AD_DUONG_CHIA`, `PL_AD_TEXT`, `PL_AD_BANG`, không bị `PHANLOP` xóa. Chạy lại thì chỉ thay đường chia và tên lớp của các mặt cắt được chọn; bảng cũ phải tự xóa.
+
+### Số liệu mương (`PLMUONG`)
+- Quét chọn các MCN mương, gồm text tên cọc/Km, bảng cao độ và các polyline layer `cpa`, `tn`, `BK-TN-TK`.
+- **Mương có tấm đan** (có polyline `cpa`, hoặc "L. Tấm lát" > 0): góc có `cpa` là đào, lấy cạnh ngoài và cao độ đáy hố; góc không có `cpa` ghi **Đắp**.
+- **Mương đất**: 4 góc lấy theo polyline `BK-TN-TK` màu đỏ (rộng nhất, đi qua tim). Mặt cắt không có polyline này thì lấy theo bảng và có ghi chú.
+- Cao độ quy đổi theo đường `tn` và hàng cao độ tự nhiên tại tim. Cột Ghi chú có nội dung là mặt cắt cần kiểm tra.
 
 ---
 

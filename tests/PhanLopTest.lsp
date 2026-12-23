@@ -466,13 +466,69 @@
   (T:Eq "AoDuong: khong co MSS -> bo trong cao do" "" (nth 6 (PL:RowCells (car (PL:AdRows 1.0 "" 100.0 (PL:AdRange pls lns 100.0 1) 1 nil)) 2)))
 )
 
+;;; PLMUONG: 4 goc ho dao theo loai muong (co tam lat: cpa / muong dat: BK-TN-TK)
+(defun T:MuongTests (/ ti r re tn bk fL fR tR tL e d c dap dz)
+  (setq dz (getvar "DIMZIN")) (setvar "DIMZIN" 0)
+  (setq dap (PL:MgDap) ti (list 0 '(100.0 50.0) "C1" 1234.5)
+        ;; day muong TK 2.0; CD TN tai tim 4.0 ung voi y = -1 -> cao do = y + 5
+        r  (list "C1" 1234.5 -1.0 2.0 1.0 2.0 -3.0 4.0 3.0 4.0 2.0 6.0 4.0 1.1 2.2 5.5 "")
+        re (list "C1" 1234.5 -1.0 2.0 1.0 2.0 -3.0 4.0 3.0 4.0 2.0 6.0 4.0 1.1 2.2 nil ""))
+  (defun T:Pl (lay pts) (list 3 nil lay (mapcar '(lambda (q) (list (+ 100.0 (car q)) (+ 50.0 (cadr q)))) pts)))
+  (setq tn (T:Pl "TN" '((-6.0 -0.8) (0.0 -1.0) (6.0 -0.9)))
+        bk (T:Pl "BK-TN-TK" '((-3.0 -1.0) (-1.0 -3.0) (1.0 -3.0) (3.0 -1.0)))
+        fL (T:Pl "CPA" '((-1.1 -3.0) (-1.1 -3.6) (-0.6 -3.6) (-0.6 -3.3)))
+        fR (T:Pl "CPA" '((0.6 -3.3) (0.6 -3.6) (1.1 -3.6) (1.1 -3.0)))
+        tL (T:Pl "CPA" '((-3.3 -0.9) (-3.3 -1.6) (-2.8 -1.6)))
+        tR (T:Pl "CPA" '((3.3 -0.9) (3.3 -1.6) (2.8 -1.6))))
+  ;; co tam lat, du 4 goc cpa
+  (setq d (PL:MgDao ti (list tn bk fL fR tL tR) r) c (PL:MgCells d 2))
+  (T:Eq "Muong: so o = so cot" (length (PL:MgHeader)) (1+ (length c)))
+  (T:Eq "Muong: ten coc, Km" '("C1" "1+234.50") (list (car c) (cadr c)))
+  (T:Eq "Muong cpa: 4 goc dao" '("-1.10" "1.40" "1.10" "1.40" "-3.30" "3.40" "3.30" "3.40" "2.20" "6.60" "2.00" "5.50" "")
+        (cddr c))
+  ;; thieu cpa dinh trai -> goc do dap, B dinh trong; net xien 2 diem khong phai ho dao
+  (setq c (PL:MgCells (PL:MgDao ti (list tn bk fL fR tR (T:Pl "CPA" '((-3.0 -1.5) (-3.6 -0.9)))) r) 2))
+  (T:Eq "Muong cpa: goc thieu cpa la dap" (list dap dap "3.30" "3.40" "2.20" "") (list (nth 6 c) (nth 7 c) (nth 8 c) (nth 9 c) (nth 10 c) (nth 11 c)))
+  (T:Eq "Muong cpa: goc dap khong ghi chu" "" (last c))
+  ;; day ho ve lech 1 cm van la dao
+  (setq c (PL:MgCells (PL:MgDao ti (list tn bk fL fR tR (T:Pl "CPA" '((-3.3 -0.9) (-3.3 -1.6) (-2.8 -1.59)))) r) 2))
+  (T:Eq "Muong cpa: day ho hoi nghieng" '("-3.30" "3.40") (list (nth 6 c) (nth 7 c)))
+  ;; 1 polyline cpa bao ca day + dinh phai
+  (setq c (PL:MgCells (PL:MgDao ti (list tn (T:Pl "CPA" '((-1.1 -3.0) (-1.1 -3.6) (-0.6 -3.6) (-0.6 -3.2) (0.6 -3.2) (0.6 -3.6) (1.1 -3.6) (1.1 -3.0) (2.8 -1.6) (3.3 -1.6) (3.3 -0.9)))) r) 2))
+  (T:Eq "Muong cpa: net bao lien" (list "-1.10" "1.40" "1.10" "1.40" dap dap "3.30" "3.40") (list (nth 2 c) (nth 3 c) (nth 4 c) (nth 5 c) (nth 6 c) (nth 7 c) (nth 8 c) (nth 9 c)))
+  ;; co tam lat ma khong co cpa -> 4 goc dap + ghi chu
+  (setq c (PL:MgCells (PL:MgDao ti (list tn bk) r) 2))
+  (T:Eq "Muong tam lat khong cpa: dap" (list dap dap) (list (nth 2 c) (nth 8 c)))
+  (T:Eq "Muong tam lat khong cpa: co ghi chu" nil (= (last c) ""))
+  ;; muong dat: BK-TN-TK rong nhat qua tim, bo duoi ngang va net cua mat cat khac
+  (setq c (PL:MgCells (PL:MgDao ti (list tn (T:Pl "BK-TN-TK" '((-2.5 -1.5) (-1.0 -3.0) (1.0 -3.0) (2.5 -1.5)))
+                                         (T:Pl "BK-TN-TK" '((-3.0 -1.0) (-1.0 -3.0) (1.0 -3.0) (3.0 -1.0) (3.1 -1.0) (3.6 -1.01)))
+                                         (T:Pl "BK-TN-TK" '((5.0 -1.0) (6.0 -3.0) (10.0 -1.0)))) re) 2))
+  (T:Eq "Muong dat: 4 goc BK-TN-TK" '("-1.00" "2.00" "1.00" "2.00" "-3.00" "4.00" "3.00" "4.00" "2.00" "6.00" "2.00" "" "") (cddr c))
+  ;; tn ve thanh 2 doan: van lay dinh gan tim nhat; day BK lech bang -> ghi chu
+  (setq c (PL:MgCells (PL:MgDao ti (list (T:Pl "TN" '((-6.0 -0.2) (-2.0 -0.3))) tn (T:Pl "TN" '((2.0 -0.4) (6.0 -0.2))) bk) re) 2))
+  (T:Eq "Muong dat: tn nhieu doan" '("2.00" "") (list (nth 3 c) (last c)))
+  (setq c (PL:MgCells (PL:MgDao ti (list (T:Pl "TN" '((0.0 -1.5))) bk) re) 2))
+  (T:Eq "Muong dat: day lech bang co ghi chu" nil (= (last c) ""))
+  ;; muong dat khong co BK -> theo bang, co ghi chu
+  (setq c (PL:MgCells (PL:MgDao ti (list tn) re) 2))
+  (T:Eq "Muong dat khong BK: theo bang" '("-1.00" "4.00") (list (nth 2 c) (nth 9 c)))
+  (T:Eq "Muong dat khong BK: co ghi chu" nil (= (last c) ""))
+  ;; mat cat thieu so lieu: o trong, giu ghi chu
+  (setq e (list "C2" 10.0 nil nil nil nil nil nil nil nil nil nil nil nil nil nil "thieu")
+        c (PL:MgCells (PL:MgDao ti nil e) 2))
+  (T:Eq "Muong thieu so lieu: so o" 15 (length c))
+  (T:Eq "Muong thieu so lieu: o trong + ghi chu" '("" "thieu") (list (nth 2 c) (last c)))
+  (setvar "DIMZIN" dz)
+)
+
 ;;; ---------------------------------------------------------------------------
 (defun C:PLTEST (/ f out)
   (setq *T:PASS* 0 *T:FAIL* 0 *T:LOG* nil)
   (setvar "CMDECHO" 0)
   (foreach fn (if (vl-catch-all-error-p (vl-catch-all-apply '(lambda () (vla-get-ActiveDocument (vlax-get-acad-object)))))
-                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests)
-                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:Integration))
+                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests)
+                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests T:Integration))
     (setq out (vl-catch-all-apply fn nil))
     (if (vl-catch-all-error-p out)
       (progn (setq *T:FAIL* (1+ *T:FAIL*))

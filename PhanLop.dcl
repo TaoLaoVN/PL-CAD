@@ -253,12 +253,6 @@ muong_dlg : dialog {
         : edit_box { key = "prec"; label = "Số chữ số thập phân:"; edit_width = 6; }
         : edit_box { key = "txt_h"; label = "Chiều cao chữ bảng:"; edit_width = 8; }
     }
-    : boxed_column {
-        label = "Kết cấu (đào = đáy mương - kết cấu)";
-        : edit_box { key = "mg_hday"; label = "Hạ đáy đào dưới đáy mương (m):"; edit_width = 8; }
-        : edit_box { key = "mg_mrong"; label = "Mở rộng đáy đào mỗi bên (m):"; edit_width = 8; }
-        : edit_box { key = "mg_tmai"; label = "Dày lớp mái, vuông góc (m):"; edit_width = 8; }
-    }
     spacer;
     : row {
         fixed_width = true;

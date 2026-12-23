@@ -130,7 +130,7 @@ $menuGroup = $hdr + "<MenuGroup $ns Name=`"PHANLOP`" DisplayName=`"PHANLOP`">`n 
 $ribbon = $hdr + @"
 <RibbonRoot>
   <RibbonPanelSourceCollection $ns>
-    <RibbonPanelSource UID="RBN_190_PL010" Text="Ph&#226;n l&#7899;p &#273;&#7845;t &#273;&#7855;p" HiddenInEditor="false">
+    <RibbonPanelSource UID="RBN_190_PL010" Text="&#272;&#432;&#7901;ng GT" HiddenInEditor="false">
       $rev
       <Name xlate="true" UID="XLS_190_PL010">PhanLop - Panel</Name>
       <RibbonRow UID="RBN_190_PL011">
@@ -141,9 +141,19 @@ $(Btn 'RBN_190_PL014' 'MM_190_PL003' $tR 'R')
 $(Btn 'RBN_190_PL016' 'MM_190_PL004' $tH 'H')
 $(Btn 'RBN_190_PL017' 'MM_190_PL005' $tD 'D')
 $(Btn 'RBN_190_PL018' 'MM_190_PL006' $tA 'A')
-$(Btn 'RBN_190_PL019' 'MM_190_PL007' $tU 'U')
       </RibbonRow>
       <RibbonPanelBreak UID="RBN_190_PL015" Id="AcRibbonPanelBreak">
+        $rev
+      </RibbonPanelBreak>
+    </RibbonPanelSource>
+    <RibbonPanelSource UID="RBN_190_PL030" Text="C&#7889;ng ngang" HiddenInEditor="false">
+      $rev
+      <Name xlate="true" UID="XLS_190_PL030">PhanLop - Cong ngang</Name>
+      <RibbonRow UID="RBN_190_PL031">
+        $rev
+$(Btn 'RBN_190_PL019' 'MM_190_PL007' $tU 'U')
+      </RibbonRow>
+      <RibbonPanelBreak UID="RBN_190_PL032" Id="AcRibbonPanelBreak">
         $rev
       </RibbonPanelBreak>
     </RibbonPanelSource>
@@ -153,6 +163,9 @@ $(Btn 'RBN_190_PL019' 'MM_190_PL007' $tU 'U')
       $rev
       <Name xlate="true" UID="XLS_190_PL020">PhanLop - Tab</Name>
       <RibbonPanelSourceReference UID="RBN_190_PL021" PanelId="RBN_190_PL010" ResizeStyle="Default">
+        $rev
+      </RibbonPanelSourceReference>
+      <RibbonPanelSourceReference UID="RBN_190_PL033" PanelId="RBN_190_PL030" ResizeStyle="Default">
         $rev
       </RibbonPanelSourceReference>
     </RibbonTabSource>

@@ -55,9 +55,6 @@
     (cons "hc_csv"       0)       ; PLHUUCO: 1 = xuat CSV
     (cons "mg_table"     1)       ; PLMUONG: 1 = chen bang CAD
     (cons "mg_csv"       1)       ; PLMUONG: 1 = xuat CSV
-    (cons "mg_hday"      0.60)    ; PLMUONG: ha day dao duoi day muong (m) = dam chan ke 50 + lot 10
-    (cons "mg_mrong"     0.10)    ; PLMUONG: mo rong day dao moi ben (m) = lot dam chan ke
-    (cons "mg_tmai"      0.10)    ; PLMUONG: chieu day lop mai (m, vuong goc mai) = tam BTCT 10
     ;; Quy tac nhan hatch (r1_ = PLHUUCO, r2_ = PLDAONEN): kieu / mau / layer, moi tieu chi co co bat-tat
     (cons "r1_pat"       "ANSI37") (cons "r1_pat_on" 1) (cons "r1_col" "")        (cons "r1_col_on" 0) (cons "r1_lay" "") (cons "r1_lay_on" 0)
     (cons "r2_pat"       "ANSI31") (cons "r2_pat_on" 1) (cons "r2_col" "ACI:5")   (cons "r2_col_on" 1) (cons "r2_lay" "") (cons "r2_lay_on" 0)
@@ -3309,94 +3306,121 @@
         "B \U+0111\U+00E1y \U+0111\U+00E0o (m)" "B \U+0111\U+1EC9nh \U+0111\U+00E0o (m)" "C\U+0110 \U+0111\U+00E1y m\U+01B0\U+01A1ng TK (m)"
         "L t\U+1EA5m l\U+00E1t (m)" "Ghi ch\U+00FA"))
 
-;; Doi dong MCN (day muong hoan thien) -> dong dao: ha day hDay, mai lui ra tMai (vuong goc)
-;; vao: (coc km xbl zb xbr zb xtl zt xtr zt Bd Bt tn dao dap lat note)
-;; ra : (coc km xbl' zb' xbr' zb' xtl' ztl xtr' ztr Bd' Bt' zbTK lat note)
-(defun PL:MgDaoSide (xb xt tm mo / m d sg zb zt)
-  ;; -> (x day dao, x dinh dao). Day dao = canh day muong mo rong ra ngoai mo
-  ;; (lot dam chan ke), dinh dao = mai lui ra ngoai tm (vuong goc mai)
-  (setq sg (if (< xt xb) -1.0 1.0))
-  (list (+ xb (* sg mo)) xt))
+;; ---- 4 goc ho dao -------------------------------------------------------
+;; Muong co tam lat: moi goc co polyline cpa = dao (canh ngoai day ho + cao do day ho);
+;;   goc khong co cpa = dap (ghi chu "Dap" vao o). Muong dat: 4 goc cua polyline BK-TN-TK mau do.
+(defun PL:MgDap () "\U+0110\U+1EAFp")
 
-(defun PL:MgDao (r h tm mo / sL sR m d xbl xbr xtl xtr)
-  (if (and (nth 2 r) (nth 3 r) (nth 6 r) (nth 7 r) (nth 4 r) (nth 8 r))
-    (progn
-      ;; lui mai vuong goc tm -> lui ngang d = tm*sqrt(1+m^2)
-      (setq m (if (> (abs (- (nth 7 r) (nth 3 r))) 1e-6)
-                (abs (/ (- (nth 6 r) (nth 2 r)) (- (nth 7 r) (nth 3 r)))) 0.0)
-            d (* tm (sqrt (+ 1.0 (* m m))))
-            xbl (- (nth 2 r) mo) xbr (+ (nth 4 r) mo)
-            xtl (- (nth 6 r) d)  xtr (+ (nth 8 r) d))
-      (list (car r) (cadr r)
-            xbl (- (nth 3 r) h) xbr (- (nth 5 r) h)
-            xtl (nth 7 r) xtr (nth 9 r)
-            (- xbr xbl) (- xtr xtl)
-            (nth 3 r) (nth 15 r) (last r)))
-    (list (car r) (cadr r) nil nil nil nil nil nil nil nil nil nil nil (nth 15 r) (last r))))
+(defun PL:MgAddNote (s add) (if (or (null s) (= s "")) add (strcat s "; " add)))
 
-;; Ho dao doc tu polyline layer cpa (duong dao) trong MCN; cao do quy doi tu polyline tn
-;; datum = CD TN tai tim (hang CD tu nhien) - y dinh tn gan tim nhat
-;; -> (xbl zbl xbr zbr xtl ztl xtr ztr) hoac nil
-(defun PL:MgCpa (title polys tnv / ym rd x0 y0 rel tn cp datum v res side lst bot top pt)
+(defun PL:MgPolys (title polys lay / x0 y0 rel res)
+  ;; cac polyline cua layer lay thuoc mat cat, toa do so voi tim
   (setq x0 (car (cadr title)) y0 (cadr (cadr title)))
   (foreach pl polys
-    (setq rel (mapcar '(lambda (q) (list (- (car q) x0) (- (cadr q) y0))) (cadddr pl)))
-    (if (vl-every '(lambda (q) (and (< (abs (car q)) 10.5) (< -12.0 (cadr q) 2.0))) rel)
-      (cond ((= (caddr pl) "TN") (setq tn rel))
-            ((= (caddr pl) "CPA") (setq cp (cons rel cp)))
-            (T (setq rd (cons rel rd))))))
-  (if (and tn tnv (null cp) rd)
-    ;; khong co cpa: lay theo polyline BK-TN-TK mau do (duong mai thiet ke)
-    (progn
-      (setq v (car tn))
-      (foreach q tn (if (< (abs (car q)) (abs (car v))) (setq v q)))
-      (setq datum (- tnv (cadr v)) pt (car rd))
-      (foreach r rd (if (< (apply 'min (mapcar '(lambda (q) (abs (car q))) r)) (apply 'min (mapcar '(lambda (q) (abs (car q))) pt))) (setq pt r)))
-      (setq pt (vl-sort pt '(lambda (a b) (< (car a) (car b))))
-            ym (apply 'min (mapcar 'cadr pt))
-            bot (vl-remove-if-not '(lambda (q) (< (abs (- (cadr q) ym)) 0.005)) pt))
-      (list (car (car bot)) (+ ym datum) (car (last bot)) (+ ym datum)
-            (car (car pt)) (+ (cadr (car pt)) datum) (car (last pt)) (+ (cadr (last pt)) datum)))
-  (if (and tn cp tnv)
-    (progn
-      (setq v (car tn))
-      (foreach q tn (if (< (abs (car q)) (abs (car v))) (setq v q)))
-      (setq datum (- tnv (cadr v)))
-      (foreach sg '(-1.0 1.0)
-        (setq lst (vl-remove-if-not
-                    '(lambda (r) (> (* sg (/ (apply '+ (mapcar 'car r)) (length r))) 0.0)) cp)
-              lst (vl-sort (mapcar '(lambda (r / ym) (setq ym (apply 'min (mapcar 'cadr r)))
-                                     (list ym (apply 'max (mapcar '(lambda (q) (if (< (abs (- (cadr q) ym)) 0.005) (* sg (car q)) -1e9)) r))))
-                                   lst)
-                        '(lambda (a b) (< (car a) (car b)))))
-        (setq bot (car lst) top (if (> (length lst) 1) (last lst)))
-        (setq side (cons (list bot top) side)))
-      ;; side = ((phai) (trai))
-      (if (and (car (cadr side)) (car (car side)))
-        (list (- (cadr (car (cadr side)))) (+ (car (car (cadr side))) datum)
-              (cadr (car (car side))) (+ (car (car (car side))) datum)
-              (if (cadr (cadr side)) (- (cadr (cadr (cadr side)))))
-              (if (cadr (cadr side)) (+ (car (cadr (cadr side))) datum))
-              (if (cadr (car side)) (cadr (cadr (car side))))
-              (if (cadr (car side)) (+ (car (cadr (car side))) datum))))))))
+    (if (= (caddr pl) lay)
+      (progn
+        (setq rel (mapcar '(lambda (q) (list (- (car q) x0) (- (cadr q) y0))) (cadddr pl)))
+        (if (vl-every '(lambda (q) (and (< (abs (car q)) 10.5) (< -12.0 (cadr q) 2.0))) rel)
+          (setq res (cons rel res))))))
+  res)
 
-;; Ghi de dong dao bang so lieu cpa (phan nao co)
-(defun PL:MgApplyCpa (r c / v)
-  (if c
+(defun PL:MgBk4 (rds / pt best w lo hi ym bot)
+  ;; polyline BK-TN-TK rong nhat di qua tim -> (xbl ybl xbr ybr xtl ytl xtr ytr); bo doan gan ngang (doc < 10%) o 2 dau mut
+  (foreach r rds
+    (setq lo (apply 'min (mapcar 'car r)) hi (apply 'max (mapcar 'car r)))
+    (if (and (< lo -0.05) (> hi 0.05) (or (null w) (> (- hi lo) (+ w 0.001))))
+      (setq w (- hi lo) best r)))
+  (if best
     (progn
-      (setq v (list (car r) (cadr r)
-                    (nth 0 c) (nth 1 c) (nth 2 c) (nth 3 c)
-                    (if (nth 4 c) (nth 4 c) (nth 6 r)) (if (nth 5 c) (nth 5 c) (nth 7 r))
-                    (if (nth 6 c) (nth 6 c) (nth 8 r)) (if (nth 7 c) (nth 7 c) (nth 9 r))))
-      (append v (list (- (nth 4 v) (nth 2 v))
-                      (if (and (nth 8 v) (nth 6 v)) (- (nth 8 v) (nth 6 v)))
-                      (nth 12 r) (nth 13 r)
-                      (if (nth 4 c) (last r)
-                        (strcat (last r) (if (= (last r) "") "" "; ") "\U+0110\U+1EC9nh \U+0111\U+00E0o theo th\U+00F4ng s\U+1ED1 (kh\U+00F4ng c\U+00F3 cpa tr\U+00EAn)")))))
-    (if (nth 2 r)
-      (append (reverse (cdr (reverse r)))
-              (list (strcat (last r) (if (= (last r) "") "" "; ") "Kh\U+00F4ng c\U+00F3 cpa - \U+0111\U+00E0o theo th\U+00F4ng s\U+1ED1")))
-      r)))
+      (setq pt (vl-sort-i best '(lambda (a b) (< (car a) (car b))))
+            pt (mapcar '(lambda (i) (nth i best)) pt)
+            ym (apply 'min (mapcar 'cadr pt)))
+      (repeat 2
+        (while (and (> (length pt) 2) (<= (abs (- (cadr (car pt)) (cadr (cadr pt)))) (max 0.015 (* 0.1 (abs (- (car (car pt)) (car (cadr pt)))))))
+                    (> (cadr (cadr pt)) (+ ym 0.05)))
+          (setq pt (cdr pt)))
+        (setq pt (reverse pt)))
+      (setq bot (vl-remove-if-not '(lambda (q) (< (abs (- (cadr q) ym)) 0.005)) pt))
+      (list (car (car bot)) ym (car (last bot)) ym
+            (car (car pt)) (cadr (car pt)) (car (last pt)) (cadr (last pt))))))
+
+(defun PL:MgHSegs (cps sg / res a b)
+  ;; doan nam ngang (day ho dao, cho phep nghieng < 10% do ve lech) cua cac polyline cpa ve phia sg -> ((y x-canh-ngoai) ...), x theo tri tuyet doi
+  (foreach r cps
+    (setq a (car r))
+    (foreach b (cdr r)
+      (if (and (<= (abs (- (cadr a) (cadr b))) (* 0.1 (abs (- (car a) (car b))))) (> (abs (- (car a) (car b))) 0.05)
+               (> (* sg (+ (car a) (car b))) 0.1))
+        (setq res (cons (list (min (cadr a) (cadr b)) (max (* sg (car a)) (* sg (car b)))) res)))
+      (setq a b)))
+  res)
+
+(defun PL:MgLowest (segs / y x)
+  ;; day ho thap nhat; nhieu doan cung cao do -> lay canh ngoai cung
+  (if segs
+    (progn
+      (setq y (apply 'min (mapcar 'car segs)))
+      (foreach s segs (if (and (< (- (car s) y) 0.02) (or (null x) (> (cadr s) x))) (setq x (cadr s))))
+      (list y x))))
+
+(defun PL:MgCorners (title polys r / dap tn cps bk v datum lined yb segs side c note tnv z)
+  ;; r = ket qua PL:MgSection -> (8 so/chu "Dap" theo thu tu xbl zbl xbr zbr xtl ztl xtr ztr . ghi chu)
+  (setq dap (PL:MgDap) tnv (nth 12 r) note (if (nth 3 r) "" (last r))
+        tn (apply 'append (PL:MgPolys title polys "TN"))   ; tn co the bi ve thanh nhieu doan
+        cps (PL:MgPolys title polys "CPA")
+        bk (PL:MgBk4 (PL:MgPolys title polys "BK-TN-TK"))
+        lined (or cps (and (nth 15 r) (> (nth 15 r) 0.0))))
+  ;; datum: cao do = y + datum
+  (cond
+    ((and tn tnv)
+      (setq v (car tn))
+      (foreach q tn (if (< (abs (car q)) (abs (car v))) (setq v q)))
+      (setq datum (- tnv (cadr v))))
+    ((and bk (nth 3 r)) (setq datum (- (nth 3 r) (cadr bk)))))
+  (if (and bk datum (nth 3 r) (> (abs (- (+ (cadr bk) datum) (nth 3 r))) 0.05))
+    (setq note (PL:MgAddNote note (strcat "\U+0110\U+00E1y BK-TN-TK l\U+1EC7ch b\U+1EA3ng " (PL:NumStr (- (+ (cadr bk) datum) (nth 3 r)) 2) " m - ki\U+1EC3m tra cao \U+0111\U+1ED9"))))
+  (cond
+    ((and lined (null cps))
+      (setq c (list dap dap dap dap dap dap dap dap)
+            note (PL:MgAddNote note "C\U+00F3 t\U+1EA5m l\U+00E1t nh\U+01B0ng kh\U+00F4ng c\U+00F3 cpa - ki\U+1EC3m tra")))
+    ((and lined (null datum))
+      (setq note (PL:MgAddNote note "Kh\U+00F4ng quy \U+0111\U+1ED5i \U+0111\U+01B0\U+1EE3c cao \U+0111\U+1ED9 (thi\U+1EBFu tn)")))
+    (lined
+      ;; duoi day muong = ho chan khay; tren day muong = ho dinh mai
+      (setq yb (cond (bk (cadr bk)) ((nth 3 r) (- (nth 3 r) datum))))
+      (if (null yb)
+        (setq note (PL:MgAddNote note "Kh\U+00F4ng c\U+00F3 cao \U+0111\U+1ED9 \U+0111\U+00E1y m\U+01B0\U+01A1ng - kh\U+00F4ng ph\U+00E2n bi\U+1EC7t \U+0111\U+01B0\U+1EE3c \U+0111\U+00E1y/\U+0111\U+1EC9nh"))
+        (progn
+          (foreach sg '(-1.0 1.0)
+            (setq segs (PL:MgHSegs cps sg))
+            (foreach low '(T nil)
+              (setq v (PL:MgLowest (vl-remove-if-not '(lambda (s) (if low (<= (car s) yb) (> (car s) yb))) segs)))
+              (setq side (cons (if v (list (* sg (cadr v)) (+ (car v) datum)) (list dap dap)) side))))
+          ;; side = (dinh-phai day-phai dinh-trai day-trai)
+          (setq c (append (nth 3 side) (nth 1 side) (nth 2 side) (nth 0 side)))
+          (if (or (= (car c) dap) (= (nth 2 c) dap))
+            (setq note (PL:MgAddNote note "Kh\U+00F4ng c\U+00F3 cpa ch\U+00E2n - ki\U+1EC3m tra"))))))
+    ((and bk datum)
+      (setq c (mapcar '(lambda (z k) (if k (+ z datum) z)) bk '(nil T nil T nil T nil T))))
+    ((nth 2 r)
+      (setq c (list (nth 2 r) (nth 3 r) (nth 4 r) (nth 5 r) (nth 6 r) (nth 7 r) (nth 8 r) (nth 9 r))
+            note (PL:MgAddNote (last r) "Kh\U+00F4ng c\U+00F3 BK-TN-TK - l\U+1EA5y theo b\U+1EA3ng"))))
+  (append (if c c (list nil nil nil nil nil nil nil nil)) (list note)))
+
+(defun PL:MgDao (title polys r / c w)
+  ;; -> (coc km xbl zbl xbr zbr xtl ztl xtr ztr Bd Bt zbTK lat note); goc dap = chu "Dap", B de trong
+  (setq c (PL:MgCorners title polys r)
+        w '(lambda (a b) (if (and (numberp a) (numberp b)) (- b a))))
+  (append (list (car r) (cadr r))
+          (list (nth 0 c) (nth 1 c) (nth 2 c) (nth 3 c) (nth 4 c) (nth 5 c) (nth 6 c) (nth 7 c))
+          (list (apply w (list (nth 0 c) (nth 2 c))) (apply w (list (nth 4 c) (nth 6 c)))
+                (nth 3 r) (nth 15 r) (nth 8 c))))
+
+(defun PL:MgCells (row prec)
+  ;; 15 o (tru STT) theo thu tu PL:MgHeader; row = ket qua PL:MgDao
+  (append (list (if (car row) (car row) "") (if (numberp (cadr row)) (PL:FmtKm (cadr row)) ""))
+          (mapcar '(lambda (i / v) (setq v (nth i row)) (if (= (type v) 'STR) v (PL:NumStr v prec))) '(2 3 4 5 6 7 8 9 10 11 12 13))
+          (list (if (nth 14 row) (nth 14 row) ""))))
 
 (defun PL:MgTable (doc ms pt rows prec txtH / lyr tbl nCols nRows c r stt row s)
   (setq lyr (PL:EnsureLayer doc "PL_BANG_MUONG" 7))
@@ -3457,12 +3481,6 @@
       "    : edit_box { key = \"prec\"; label = \"S\U+1ED1 ch\U+1EEF s\U+1ED1 th\U+1EADp ph\U+00E2n:\"; edit_width = 6; }"
       "    : edit_box { key = \"txt_h\"; label = \"Chi\U+1EC1u cao ch\U+1EEF b\U+1EA3ng:\"; edit_width = 8; }"
       "  }"
-      "  : boxed_column {"
-      "    label = \"K\U+1EBFt c\U+1EA5u (\U+0111\U+00E0o = \U+0111\U+00E1y m\U+01B0\U+01A1ng - k\U+1EBFt c\U+1EA5u)\";"
-      "    : edit_box { key = \"mg_hday\"; label = \"H\U+1EA1 \U+0111\U+00E1y \U+0111\U+00E0o d\U+01B0\U+1EDBi \U+0111\U+00E1y m\U+01B0\U+01A1ng (m):\"; edit_width = 8; }"
-      "    : edit_box { key = \"mg_mrong\"; label = \"M\U+1EDF r\U+1ED9ng \U+0111\U+00E1y \U+0111\U+00E0o m\U+1ED7i b\U+00EAn (m):\"; edit_width = 8; }"
-      "    : edit_box { key = \"mg_tmai\"; label = \"D\U+00E0y l\U+1EDBp m\U+00E1i, vu\U+00F4ng g\U+00F3c (m):\"; edit_width = 8; }"
-      "  }"
       "  spacer;"
       "  : row { fixed_width = true; alignment = centered;"
       "    : button { key = \"accept\"; label = \"  TI\U+1EBEP T\U+1EE4C (OK)  \"; is_default = true; width = 18; }"
@@ -3488,14 +3506,8 @@
       (set_tile "mg_csv"   (itoa (PL:GetCfg "mg_csv")))
       (set_tile "prec"     (itoa (PL:GetCfg "prec")))
       (set_tile "txt_h"    (rtos (PL:GetCfg "txt_h") 2 4))
-      (set_tile "mg_hday"  (rtos (PL:GetCfg "mg_hday") 2 3))
-      (set_tile "mg_tmai"  (rtos (PL:GetCfg "mg_tmai") 2 3))
-      (set_tile "mg_mrong" (rtos (PL:GetCfg "mg_mrong") 2 3))
       (action_tile "accept"
-        (strcat "(PL:SetCfg \"mg_hday\" (max 0.0 (atof (get_tile \"mg_hday\"))))"
-                "(PL:SetCfg \"mg_tmai\" (max 0.0 (atof (get_tile \"mg_tmai\"))))"
-                "(PL:SetCfg \"mg_mrong\" (max 0.0 (atof (get_tile \"mg_mrong\"))))"
-                "(PL:SetCfg \"mg_table\" (atoi (get_tile \"mg_table\")))"
+        (strcat "(PL:SetCfg \"mg_table\" (atoi (get_tile \"mg_table\")))"
                 "(PL:SetCfg \"mg_csv\" (atoi (get_tile \"mg_csv\")))"
                 "(setq prec (atoi (get_tile \"prec\")) txth (atof (get_tile \"txt_h\")))"
                 "(PL:SetCfg \"prec\" (max 0 (min 6 prec)))"
@@ -3538,9 +3550,7 @@
       (prompt (strcat "\nT\U+00ECm th\U+1EA5y " (itoa (length titles)) " m\U+1EB7t c\U+1EAFt."))
       (foreach t1 titles
         (setq r (PL:MgSection t1 items))
-        (setq rows (cons (PL:MgApplyCpa (PL:MgDao r (PL:GetCfg "mg_hday") (PL:GetCfg "mg_tmai") (PL:GetCfg "mg_mrong"))
-                                        (PL:MgCpa t1 polys (nth 12 r)))
-                         rows)))
+        (setq rows (cons (PL:MgDao t1 polys r) rows)))
       (setq rows (vl-sort rows '(lambda (a b) (< (cadr a) (cadr b)))))
       (if rows
         (progn
