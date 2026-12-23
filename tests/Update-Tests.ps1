@@ -21,6 +21,35 @@ try {
   Save-Latest '2.9.0'
   Check 'latest.txt' ((Get-Content (Join-Path $dataDir 'latest.txt')) -eq '2.9.0')
   Check 'SHA-256 khong khop' (-not (Test-Setup (Join-Path $dataDir 'latest.txt') ('a' * 64)))
+  # cai dat: thay cac ham cham vao may that bang ban gia
+  $bundle = Join-Path $dataDir 'bundle'; New-Item -ItemType Directory -Force -Path (Join-Path $bundle 'Contents') | Out-Null
+  $held = Join-Path $bundle 'Contents\PhanLop.lsp'; Set-Content $held 'x'
+  Check 'file khong khoa' (Test-FilesFree)
+  $h = [IO.File]::Open($held, 'Open', 'Read', 'Read')
+  try { Check 'file bi khoa' (-not (Test-FilesFree)) } finally { $h.Dispose() }
+  $fake = Join-Path $dataDir 'setup.bin'; Set-Content $fake 'setup'
+  $rel = [pscustomobject]@{ Version = '9.9.9'; Sha256 = (Get-FileHash $fake).Hash }
+  function Test-CadOpen { $script:cad }
+  function Test-FilesFree { $script:free }
+  function Wait-CadClosed { $script:log += 'wait '; $script:closes }
+  function Show-Box { $script:log += 'box ' }
+  function Start-Setup($f) { $script:log += 'setup '; $c = $script:codes[0]; $script:codes = @($script:codes | Select-Object -Skip 1); $c }
+  function Run($cad, $free, $codes, $closes = $true) {
+    $script:cad = $cad; $script:free = $free; $script:codes = @($codes); $script:closes = $closes; $script:log = ''
+    $r = try { Install-Setup $rel $fake } catch { 'loi' }
+    "$r | $($script:log.Trim())" }
+  Check 'AutoCAD dong: cai ngay' ((Run $false $true 0) -eq 'closed | setup')
+  Check 'AutoCAD mo: cai ngay, khong cho' ((Run $true $true 0) -eq 'live | setup')
+  Check 'file khoa: cho dong roi cai' ((Run $true $false 0) -eq 'closed | box wait setup')
+  Check 'cai khi mo bi loi: cho dong roi cai lai' ((Run $true $true @(5, 0)) -eq 'closed | setup box wait setup')
+  Check 'cho qua lau: khong cai' ((Run $true $false 0 $false) -eq 'timeout | box wait')
+  Check 'bo cai loi: bao loi' ((Run $false $true 5) -eq 'loi | setup')
+  $rel.Sha256 = 'c' * 64
+  Check 'file bi doi: khong chay bo cai' ((Run $true $true 0) -eq 'loi | box wait')
+  Check 'thong bao: PLRELOAD' ((Get-DoneText '9.9.9' 'live' $false) -match 'PLRELOAD' -and (Get-DoneText '9.9.9' 'live' $false) -notmatch 'ribbon')
+  Check 'thong bao: ribbon doi' ((Get-DoneText '9.9.9' 'live' $true) -match 'ribbon')
+  $dist = Join-Path $root 'dist\PhanLop.bundle'
+  if (Test-Path $dist) { $bundle = $dist; Check 'doc noi dung ribbon' ((Get-RibbonText) -match 'PLUPDATE') }
   if ($Online) {
     $r = Get-LatestRelease; Write-Host "GitHub: $($r.Version)"
     Check 'tai va doi chieu' (Test-Path (Get-Setup $r))

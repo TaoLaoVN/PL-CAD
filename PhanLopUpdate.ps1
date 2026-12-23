@@ -1,11 +1,13 @@
 ﻿# Cap nhat PhanLop tu GitHub Releases. PhanLop.lsp goi file nay; khong chay truc tiep.
 #   -Action check  : kiem tra ngam, ghi so phien ban moi nhat vao %LOCALAPPDATA%\PhanLop\latest.txt
-#   -Action update : hoi nguoi dung, tai Setup, doi chieu SHA-256, cho dong AutoCAD roi cai
+#   -Action update : hoi nguoi dung, tai Setup, doi chieu SHA-256 roi cai ngay (AutoCAD van mo, dung PLRELOAD);
+#                    file dang bi khoa hoac cai loi thi cho dong AutoCAD roi cai
 param([ValidateSet('check','update','none')][string]$Action = 'none', [string]$Current = '0.0.0')
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $repo    = 'TaoLaoVN/PL-CAD'
 $dataDir = Join-Path $env:LOCALAPPDATA 'PhanLop'
+$bundle  = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\PhanLop.bundle'
 
 # Loc du lieu release cua GitHub: chi nhan dung ten file, dung kho, co ma SHA-256.
 function Read-Release($rel) {
@@ -41,6 +43,62 @@ function Get-Setup($rel) {
   $file
 }
 
+function Test-CadOpen { [bool](Get-Process acad -ErrorAction SilentlyContinue) }
+
+# Khong file nao trong goi da cai bi chuong trinh khac giu
+function Test-FilesFree {
+  foreach ($f in @(Get-ChildItem -LiteralPath $bundle -Recurse -File -ErrorAction SilentlyContinue)) {
+    try { [IO.File]::Open($f.FullName, 'Open', 'ReadWrite', 'None').Dispose() } catch { return $false }
+  }
+  $true
+}
+
+# Noi dung ribbon (bo qua ngay gio dong goi): khac nhau thi can mo lai AutoCAD moi thay nut moi
+function Get-RibbonText {
+  try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $bundle 'Contents\PhanLop.cuix'))
+    try {
+      $out = foreach ($n in 'RibbonRoot.cui','MenuGroup.cui') {
+        $r = New-Object IO.StreamReader $zip.GetEntry($n).Open()
+        try { $r.ReadToEnd() } finally { $r.Dispose() }
+      }
+      $out -join "`n"
+    } finally { $zip.Dispose() }
+  } catch { '' }
+}
+
+# /NOCLOSEAPPLICATIONS: bo cai khong bao gio duoc tu dong AutoCAD (mat ban ve chua luu)
+function Start-Setup([string]$file) {
+  (Start-Process -FilePath $file -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCLOSEAPPLICATIONS' -PassThru -Wait).ExitCode
+}
+
+function Wait-CadClosed {
+  $limit = (Get-Date).AddHours(12)
+  while (Test-CadOpen) { if ((Get-Date) -gt $limit) { return $false }; Start-Sleep -Seconds 2 }
+  $true
+}
+
+# -> 'live' (cai khi AutoCAD con mo), 'closed' (cai khi AutoCAD dong), 'timeout' (cho qua lau, chua cai)
+function Install-Setup($rel, [string]$file) {
+  if (Test-CadOpen) {
+    if ((Test-FilesFree) -and (Test-Setup $file $rel.Sha256) -and ((Start-Setup $file) -eq 0)) { return 'live' }
+    [void](Show-Box "Đã tải xong bản $($rel.Version), nhưng chưa cài được khi AutoCAD đang mở.`n`nHãy lưu bản vẽ và đóng hết AutoCAD khi thuận tiện. Bộ cài sẽ tự chạy sau đó.")
+    if (-not (Wait-CadClosed)) { return 'timeout' }
+  }
+  if (-not (Test-Setup $file $rel.Sha256)) { throw 'Bộ cài đã bị thay đổi sau khi tải, không cài.' }
+  $code = Start-Setup $file
+  if ($code -ne 0) { throw "Bộ cài báo lỗi (mã $code)." }
+  'closed'
+}
+
+function Get-DoneText([string]$ver, [string]$how, [bool]$ribbonChanged) {
+  if ($how -eq 'closed') { return "Đã cập nhật PhanLop lên bản $ver. Mở lại AutoCAD để dùng." }
+  $t = "Đã cập nhật PhanLop lên bản $ver.`n`nGõ PLRELOAD trong từng bản vẽ đang mở để dùng ngay. Bản vẽ mở sau đó tự có bản mới."
+  if ($ribbonChanged) { $t += "`n`nBản này có thay đổi trên ribbon: nút mới chỉ hiện sau khi mở lại AutoCAD." }
+  $t
+}
+
 function Format-Notes([string]$text) {
   $lines = @($text -split "`r?`n" | Where-Object { $_.Trim() })
   $out = @($lines | Select-Object -First 12 | ForEach-Object { if ($_.Length -gt 160) { $_.Substring(0,157) + '...' } else { $_ } })
@@ -65,19 +123,11 @@ function Invoke-Update {
     $ask = "Đã có bản $($rel.Version) (đang dùng $Current).`n`n$(Format-Notes $rel.Notes)`n`nTải về và cập nhật?"
     if ((Show-Box $ask 'YesNo' 'Question') -ne 'Yes') { return }
     $file = Get-Setup $rel
-    if (Get-Process acad -ErrorAction SilentlyContinue) {
-      [void](Show-Box "Đã tải xong bản $($rel.Version).`n`nHãy lưu bản vẽ và đóng hết AutoCAD khi thuận tiện. Bộ cài sẽ tự chạy sau đó.")
-      $limit = (Get-Date).AddHours(12)
-      while (Get-Process acad -ErrorAction SilentlyContinue) {
-        if ((Get-Date) -gt $limit) { return }
-        Start-Sleep -Seconds 2
-      }
-    }
-    if (-not (Test-Setup $file $rel.Sha256)) { throw 'Bộ cài đã bị thay đổi sau khi tải, không cài.' }
-    $p = Start-Process -FilePath $file -ArgumentList '/SILENT','/NORESTART' -PassThru -Wait
-    if ($p.ExitCode -ne 0) { throw "Bộ cài báo lỗi (mã $($p.ExitCode))." }
+    $before = Get-RibbonText
+    $how = Install-Setup $rel $file
+    if ($how -eq 'timeout') { return }
     Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
-    [void](Show-Box "Đã cập nhật PhanLop lên bản $($rel.Version). Mở lại AutoCAD để dùng.")
+    [void](Show-Box (Get-DoneText $rel.Version $how ($before -cne (Get-RibbonText))))
   } catch {
     [void](Show-Box "Không cập nhật được: $($_.Exception.Message)`n`nCó thể tải tay tại:`nhttps://github.com/$repo/releases/latest" 'OK' 'Warning')
   } finally { $mutex.ReleaseMutex(); $mutex.Dispose() }

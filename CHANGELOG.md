@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.8.2
+
+- PLUPDATE: cai ngay khi AutoCAD con mo, xong go PLRELOAD trong tung ban ve dang mo de dung ban moi. File bi khoa thi cho dong AutoCAD nhu truoc. Len 2.8.2 tu 2.8.0 / 2.8.1 van phai dong AutoCAD.
+- PLRELOAD: uu tien nap ban da cai (truoc day co the nap nham PhanLop.lsp nam canh ban ve).
+
 ## 2.8.1
 
 - PLMUONG: phan lop dap gop lop du mong hon 0.10 m vao lop ke, dung chung cach chia voi PHANLOP (truoc day giu nguyen lop mong).

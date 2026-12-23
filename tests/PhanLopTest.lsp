@@ -623,6 +623,10 @@
   (T:Eq "Cap nhat: moi hon" '(T T T nil nil nil)
         (mapcar '(lambda (a) (if (PL:VerNewer a "2.8.0") T)) '("2.8.1" "2.10.0" "3.0.0" "2.8.0" "2.7.9" "1.9.9")))
   (T:Eq "Cap nhat: thieu du lieu" nil (PL:VerNewer nil "2.8.0"))
+  ;; nap lai trong cung phien: bang mac dinh cu khong duoc che khoa moi
+  (setq *PL:DEFCFG* '(("mode_k" . 1)))
+  (load (strcat *T:ROOT* "/PhanLop.lsp"))
+  (T:Eq "Nap lai: khoa moi co gia tri mac dinh" 1 ((lambda (/ *PL:CFG*) (PL:GetCfg "mg_fill"))))
   (T:Chk "Cap nhat: *PL:VER* hop le" (PL:VerParse *PL:VER*))
 )
 

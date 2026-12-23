@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.8.1
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.8.2
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -20,7 +20,7 @@
 ;;; ============================================================================
 
 (vl-load-com)
-(setq *PL:VER* "2.8.1")
+(setq *PL:VER* "2.8.2")
 
 ;;; ----------------------------------------------------------------------------
 ;;; 1. CAU HINH MAC DINH & LUU TRU
@@ -167,7 +167,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.8.1\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.8.2\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -2450,9 +2450,10 @@
 )
 
 (defun C:PLRELOAD (/ f)
-  ;; Nap lai PhanLop.lsp ngay trong phien (khong can khoi dong lai AutoCAD)
-  (setq f (cond ((findfile "PhanLop.lsp"))
-                ((findfile (strcat (getenv "APPDATA") "\\Autodesk\\ApplicationPlugins\\PhanLop.bundle\\Contents\\PhanLop.lsp")))))
+  ;; Nap lai PhanLop.lsp ngay trong phien (khong can khoi dong lai AutoCAD).
+  ;; Uu tien ban da cai: findfile theo ten co the gap file cu nam canh ban ve.
+  (setq f (cond ((findfile (strcat (getenv "APPDATA") "\\Autodesk\\ApplicationPlugins\\PhanLop.bundle\\Contents\\PhanLop.lsp")))
+                ((findfile "PhanLop.lsp"))))
   (if f (load f) (prompt "\nKh\U+00F4ng t\U+00ECm th\U+1EA5y PhanLop.lsp"))
   (princ)
 )
