@@ -343,6 +343,18 @@
   (reverse r)
 )
 
+;; cac key toggle / edit_box cua muong_dlg, theo thu tu
+(defun T:MuongKeys (path / f l r on p)
+  (if (setq f (open path "r"))
+    (progn
+      (while (setq l (read-line f))
+        (if (vl-string-search "_dlg : dialog" l) (setq on (vl-string-search "muong_dlg" l)))
+        (if (and on (or (vl-string-search ": toggle" l) (vl-string-search ": edit_box" l)) (setq p (vl-string-search "key = \"" l)))
+          (progn (setq l (substr l (+ p 8))) (setq r (cons (substr l 1 (vl-string-search "\"" l)) r)))))
+      (close f)))
+  (reverse r)
+)
+
 (defun T:DclTests (/ src tmp a b i bad)
   (setq src (cond (*T:ROOT* (strcat *T:ROOT* "/PhanLop.dcl")) ((findfile "PhanLop.dcl")) ((findfile "../PhanLop.dcl"))))
   (setq tmp (strcat (getvar "TEMPPREFIX") "PhanLop_test.dcl"))
@@ -356,6 +368,9 @@
     (if (/= (nth i a) (nth i b)) (setq bad (list (nth i a) (nth i b))))
     (setq i (1+ i)))
   (T:Eq "DCL du phong: noi dung giong ban goc" nil bad)
+  (PL:WriteMuongDCL tmp)
+  (T:Eq "DCL muong: ban goc du 5 o" '("mg_table" "mg_csv" "mg_fill" "prec" "txt_h") (if src (T:MuongKeys src)))
+  (T:Eq "DCL muong: DCL tam giong ban goc" (if src (T:MuongKeys src)) (T:MuongKeys tmp))
   (if (findfile tmp) (vl-file-delete tmp))
 )
 
@@ -555,6 +570,16 @@
   (T:Eq "Muong dap lot: tong da tru dam, lot" "1.214" (rtos (apply '+ (mapcar 'last (car g))) 2 3))
   (T:Eq "Muong dap lot: khep kin -> khong ghi chu" "" (cadr g))
   (T:Eq "Muong dap lot: duong chia tai day lot lien mach" '(("2.75" "3.55")) (mapcar 'T:F2 (PL:MgLevel (caddr g) -1.25)))
+  ;; lop du < 0.10 gop vao lop ke, cung quy tac PL:SliceZone cua PHANLOP
+  (setq rows (PL:MgFill ti (append dam (list (T:Pl "TN" '((-6.0 -1.92) (6.0 -1.92))) (T:Pl "DAY" dayR) (T:Pl "DBAO" dbR))) 1.0))
+  (T:Eq "Muong dap lot: lop duoi cung 0.07 gop vao lop ke" '(("-1.92" "-1.65") ("-1.65" "-1.45") ("-1.45" "-1.25") ("-1.25" "-0.90"))
+        (mapcar '(lambda (l) (T:F2 (list (car l) (cadr l)))) (car rows)))
+  (T:Eq "Muong chia: dung 0.10 thi khong gop" '("-1.75" "-1.65" "-1.45" "-1.25") (T:F2 (mapcar 'car (PL:MgIntervals -1.75 -0.9 -1.25))))
+  (T:Eq "Muong chia: 0.09 thi gop" '("-1.74" "-1.45" "-1.25") (T:F2 (mapcar 'car (PL:MgIntervals -1.74 -0.9 -1.25))))
+  (T:Eq "Muong chia: khong lot, lop du tren cung gop" '("0.20" "0.45") (T:F2 (mapcar 'cadr (PL:MgIntervals 0.0 0.45 nil))))
+  (T:Eq "Muong chia: phan duoi day lot chi 0.05 gop vao lop tren" '(("-1.30" "-0.90")) (mapcar '(lambda (l) (T:F2 (list (car l) (cadr l)))) (PL:MgIntervals -1.3 -0.9 -1.25)))
+  (T:Eq "Muong chia: day vung cao hon day lot" 1 (length (PL:MgIntervals -1.2 -0.7 -1.25)))
+  (T:Eq "Muong chia: dinh vung duoi day lot" '("-1.40") (T:F2 (list (cadr (last (PL:MgIntervals -2.0 -1.4 -1.25))))))
   ;; ben trai doi xung, net ve nguoc chieu, taluy sai layer tn; net dung / net mai trong khong phai taluy
   (T:Eq "Muong dap: ben trai doi xung" (mapcar 'T:F2 (car f))
         (mapcar 'T:F2 (car (PL:MgFill ti (list tn (T:Pl "DAY" (reverse (T:Mir dayR))) (T:Pl "DBAO" (reverse (T:Mir dbR)))) -1.0))))

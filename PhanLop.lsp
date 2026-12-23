@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.8.0
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.8.1
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -20,7 +20,7 @@
 ;;; ============================================================================
 
 (vl-load-com)
-(setq *PL:VER* "2.8.0")
+(setq *PL:VER* "2.8.1")
 
 ;;; ----------------------------------------------------------------------------
 ;;; 1. CAU HINH MAC DINH & LUU TRU
@@ -57,6 +57,7 @@
     (cons "hc_csv"       0)       ; PLHUUCO: 1 = xuat CSV
     (cons "mg_table"     1)       ; PLMUONG: 1 = chen bang CAD
     (cons "mg_csv"       1)       ; PLMUONG: 1 = xuat CSV
+    (cons "mg_fill"      1)       ; PLMUONG: 1 = phan lop dap (duong chia, bang, CSV)
     ;; Quy tac nhan hatch (r1_ = PLHUUCO, r2_ = PLDAONEN): kieu / mau / layer, moi tieu chi co co bat-tat
     (cons "r1_pat"       "ANSI37") (cons "r1_pat_on" 1) (cons "r1_col" "")        (cons "r1_col_on" 0) (cons "r1_lay" "") (cons "r1_lay_on" 0)
     (cons "r2_pat"       "ANSI31") (cons "r2_pat_on" 1) (cons "r2_col" "ACI:5")   (cons "r2_col_on" 1) (cons "r2_lay" "") (cons "r2_lay_on" 0)
@@ -166,7 +167,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.8.0\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.8.1\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -3515,7 +3516,17 @@
 ;; Vung dap moi ben = phan nam tren tn, duoi duong bao: net day (mat duoi tam lat) -> mep bo -> taluy DBAO.
 ;; Tru dam + lot dinh mai (layer 3). Duong chia nam ngang lay moc day lot, cach deu 0.2 xuong duoi (lop duoi cung la phan du);
 ;; phan tren day lot la 1 lop duy nhat.
-(setq PL:MG-HFILL 0.2)
+(setq PL:MG-HFILL 0.2 PL:MG-HMIN 0.10)
+
+(defun PL:MgIntervals (y0 yt lot / hmin res)
+  ;; chia lop bang PL:SliceZone nhu PHANLOP, luon gop lop du < PL:MG-HMIN vao lop ke.
+  ;; lot = cao do day lot (nil neu khong co): duoi day lot chia tu tren xuong, tren day lot 1 lop duy nhat
+  (setq hmin (- PL:MG-HMIN 1e-4))   ; sai so ve: lop dung 0.10 khong gop
+  (cond
+    ((null lot) (PL:SliceZone y0 yt PL:MG-HFILL 0 0 hmin ""))
+    ((or (> y0 (- lot 0.002)) (and (> yt (+ lot 0.002)) (< (- lot y0) hmin))) (list (list y0 yt "")))
+    ((<= yt (+ lot 0.002)) (PL:SliceZone y0 yt PL:MG-HFILL 1 0 hmin ""))
+    (T (append (PL:SliceZone y0 lot PL:MG-HFILL 1 0 hmin "") (list (list lot yt ""))))))
 
 (defun PL:MgYat (pls x / a y v)
   ;; tung do lon nhat cua cac polyline tai x (nil = khong phu)
@@ -3618,7 +3629,7 @@
       (if (and (> (length p) 2) (> (PL:MgArea p) 1e-7)) (setq res (cons p res)))))
   res)
 
-(defun PL:MgFill (title polys sg / mir days tns tals pr up tl dl note cells y0 yt y1 l lays b v)
+(defun PL:MgFill (title polys sg / mir days tns tals pr up tl dl note cells l lays b v)
   ;; -> (cac lop (y0 y1 gan xa S) tu duoi len, ghi chu, cells); x = khoang cach toi tim phia sg
   (setq mir '(lambda (lay) (mapcar '(lambda (p) (mapcar '(lambda (q) (list (* sg (car q)) (cadr q))) p)) (PL:MgPolys title polys lay)))
         days (apply mir (list "DAY")) tns (apply mir (list "TN")) note "")
@@ -3646,16 +3657,9 @@
           (setq b (car up) v (PL:MgYat tns (+ (car b) 1e-6)))
           (if (or (null v) (> (- (cadr b) v) 0.05)) (setq note (PL:MgAddNote note "ch\U+00E2n n\U+00E9t day cao h\U+01A1n tn")))
           (if (null dl) (setq note (PL:MgAddNote note "kh\U+00F4ng th\U+1EA5y d\U+1EA7m/l\U+00F3t \U+0111\U+1EC9nh m\U+00E1i, chia t\U+1EEB \U+0111\U+00E1y l\U+00EAn")))
-          (setq l (mapcar 'cadr (apply 'append cells)) y0 (apply 'min l) yt (apply 'max l)
-                ;; moc chia: day lot; khong co lot thi day vung dap
-                v (if dl (nth 2 dl) y0))
-          (while (> v (+ y0 0.002)) (setq v (- v PL:MG-HFILL)))
-          (while (> (- yt y0) 0.002)
-            (while (<= v (+ y0 0.002)) (setq v (+ v PL:MG-HFILL)))
-            (setq y1 (if (and dl (> y0 (- (nth 2 dl) 0.002))) yt (min yt v)))   ; tren day lot: 1 lop duy nhat
-            (if (< (- yt y1) 0.002) (setq y1 yt))
-            (if (setq l (PL:MgSlab cells y0 y1)) (setq lays (cons l lays)))
-            (setq y0 y1))))
+          (setq l (mapcar 'cadr (apply 'append cells)))
+          (foreach v (PL:MgIntervals (apply 'min l) (apply 'max l) (if dl (nth 2 dl)))
+            (if (setq l (PL:MgSlab cells (car v) (cadr v))) (setq lays (cons l lays))))))
       (list (reverse lays) note cells))))
 
 (defun PL:MgFillRows (title r lays sg datum / i)
@@ -3731,6 +3735,7 @@
       "    label = \"T\U+00F9y ch\U+1ECDn\";"
       "    : toggle { key = \"mg_table\"; label = \"Ch\U+00E8n b\U+1EA3ng th\U+1ED1ng k\U+00EA CAD\"; }"
       "    : toggle { key = \"mg_csv\"; label = \"Xu\U+1EA5t file CSV/Excel\"; }"
+      "    : toggle { key = \"mg_fill\"; label = \"Xu\U+1EA5t ph\U+00E2n l\U+1EDBp \U+0111\U+1EAFp (\U+0111\U+01B0\U+1EDDng chia, b\U+1EA3ng, CSV)\"; }"
       "    : edit_box { key = \"prec\"; label = \"S\U+1ED1 ch\U+1EEF s\U+1ED1 th\U+1EADp ph\U+00E2n:\"; edit_width = 6; }"
       "    : edit_box { key = \"txt_h\"; label = \"Chi\U+1EC1u cao ch\U+1EEF b\U+1EA3ng:\"; edit_width = 8; }"
       "  }"
@@ -3757,11 +3762,13 @@
     (progn
       (set_tile "mg_table" (itoa (PL:GetCfg "mg_table")))
       (set_tile "mg_csv"   (itoa (PL:GetCfg "mg_csv")))
+      (set_tile "mg_fill"  (itoa (PL:GetCfg "mg_fill")))
       (set_tile "prec"     (itoa (PL:GetCfg "prec")))
       (set_tile "txt_h"    (rtos (PL:GetCfg "txt_h") 2 4))
       (action_tile "accept"
         (strcat "(PL:SetCfg \"mg_table\" (atoi (get_tile \"mg_table\")))"
                 "(PL:SetCfg \"mg_csv\" (atoi (get_tile \"mg_csv\")))"
+                "(PL:SetCfg \"mg_fill\" (atoi (get_tile \"mg_fill\")))"
                 "(setq prec (atoi (get_tile \"prec\")) txth (atof (get_tile \"txt_h\")))"
                 "(PL:SetCfg \"prec\" (max 0 (min 6 prec)))"
                 "(PL:SetCfg \"txt_h\" (if (> txth 0.0) txth 0.2))"
@@ -3803,11 +3810,13 @@
       (setq polys (vl-remove-if-not '(lambda (it) (= (car it) 3)) items))
       (setq items (vl-remove-if '(lambda (it) (member (car it) '(0 3))) items))
       (prompt (strcat "\nT\U+00ECm th\U+1EA5y " (itoa (length titles)) " m\U+1EB7t c\U+1EAFt."))
-      (PL:EnsureLayer doc "PL_MG_DUONG_CHIA" 30) (PL:EnsureLayer doc "PL_MG_TEXT" 2)
-      (PL:MgFillClear titles)
+      (if (= (PL:GetCfg "mg_fill") 1)
+        (progn
+          (PL:EnsureLayer doc "PL_MG_DUONG_CHIA" 30) (PL:EnsureLayer doc "PL_MG_TEXT" 2)
+          (PL:MgFillClear titles)))
       (foreach t1 titles
         (setq r (PL:MgSection t1 items))
-        (setq d (PL:MgDao t1 polys r) fl (PL:MgFillSec t1 polys r))
+        (setq d (PL:MgDao t1 polys r) fl (if (= (PL:GetCfg "mg_fill") 1) (PL:MgFillSec t1 polys r) (list nil "" nil)))
         (if (/= (cadr fl) "") (setq d (append (reverse (cdr (reverse d))) (list (PL:MgAddNote (last d) (cadr fl))))))
         (setq rows (cons d rows) fillRows (append (reverse (car fl)) fillRows))
         (foreach q (caddr fl) (PL:MgFillDraw t1 (cadr q) (car q))))

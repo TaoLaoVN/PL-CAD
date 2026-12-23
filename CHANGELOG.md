@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.8.1
+
+- PLMUONG: phan lop dap gop lop du mong hon 0.10 m vao lop ke, dung chung cach chia voi PHANLOP (truoc day giu nguyen lop mong).
+- PLMUONG: hop thoai them o "Xuat phan lop dap (duong chia, bang, CSV)", mac dinh bat; tat thi chi xuat so lieu muong va giu nguyen net phan lop da ve.
+
 ## 2.8.0
 
 - Them lenh PLUPDATE va nut ribbon "Cap nhat" (nhom "Ho tro"): xem thay doi, tai Setup tu GitHub, doi chieu SHA-256, tu cai sau khi dong AutoCAD.

@@ -3,7 +3,7 @@
 // ============================================================================
 
 phanlop_dlg : dialog {
-    label = "PHÂN LỚP ĐẤT ĐẮP CHUYÊN NGHIỆP (K95 / K98) - v2.8.0";
+    label = "PHÂN LỚP ĐẤT ĐẮP CHUYÊN NGHIỆP (K95 / K98) - v2.8.1";
     spacer;
 
     : row {
@@ -250,6 +250,7 @@ muong_dlg : dialog {
         label = "Tùy chọn";
         : toggle { key = "mg_table"; label = "Chèn bảng thống kê CAD"; }
         : toggle { key = "mg_csv"; label = "Xuất file CSV/Excel"; }
+        : toggle { key = "mg_fill"; label = "Xuất phân lớp đắp (đường chia, bảng, CSV)"; }
         : edit_box { key = "prec"; label = "Số chữ số thập phân:"; edit_width = 6; }
         : edit_box { key = "txt_h"; label = "Chiều cao chữ bảng:"; edit_width = 8; }
     }

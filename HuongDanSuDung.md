@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.8.0)
+# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.8.1)
 
 Bộ công cụ gồm:
 - `PhanLop.lsp`: Chương trình AutoLISP/Visual LISP chính (tích hợp sẵn cơ chế tự tạo DCL dự phòng nếu không tìm thấy file `.dcl`).
@@ -9,7 +9,7 @@ Bộ công cụ gồm:
 ## 1. Cài đặt
 
 **Cách khuyến nghị (bản cài):**
-1. Đóng AutoCAD, chạy `PhanLop-Setup-2.8.0.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
+1. Đóng AutoCAD, chạy `PhanLop-Setup-2.8.1.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
 2. Mở lại AutoCAD: tab **Phân Lớp** xuất hiện trên Ribbon, LISP tự nạp mỗi lần khởi động. Không cần `APPLOAD`, không cần nhớ lệnh.
 
 **Cập nhật:** gõ `PLUPDATE` hoặc bấm nút **Cập nhật** (nhóm **Hỗ trợ**). Đồng ý thì công cụ tải bộ cài từ GitHub, đối chiếu mã SHA-256, rồi tự cài sau khi bạn đóng hết AutoCAD. Mỗi ngày một lần khi mở AutoCAD, công cụ kiểm tra ngầm trên GitHub; có bản mới thì báo ở dòng lệnh trong lần mở bản vẽ kế tiếp. Không có mạng thì bỏ qua. Bản 2.7.0 trở về trước chưa có chức năng này nên phải cài tay một lần.
@@ -105,7 +105,8 @@ Dùng cho bản vẽ MCN lớn: chọn các Hatch đắp đất đã có, công 
   - Đáy không có `cpa`: ô ghi **Đắp**.
 - **Mương đất**: 4 góc lấy theo polyline `BK-TN-TK` màu đỏ (rộng nhất, đi qua tim). Mặt cắt không có polyline này thì lấy theo bảng và có ghi chú.
 - Cao độ quy đổi theo đường `tn` và hàng cao độ tự nhiên tại tim. Cột Ghi chú nêu đỉnh đắp và các mặt cắt cần kiểm tra.
-- **Phân lớp đắp**: mặt cắt có đắp được tự chia lớp 0,2 m từ đáy lớp lót đỉnh mái xuống, lớp dưới cùng là phần còn lại. Phần trên đáy lót là một lớp duy nhất; đánh số L1 từ dưới lên.
+- **Phân lớp đắp**: mặt cắt có đắp được tự chia lớp 0,2 m từ đáy lớp lót đỉnh mái xuống, lớp dưới cùng là phần còn lại; phần còn lại mỏng hơn 0,1 m thì gộp vào lớp kề. Phần trên đáy lót là một lớp duy nhất; đánh số L1 từ dưới lên.
+  - Bỏ chọn ô **Xuất phân lớp đắp** trong hộp thoại nếu chỉ cần số liệu mương: không vẽ, không xuất bảng/CSV phân lớp đắp; nét phân lớp đã vẽ từ trước được giữ nguyên.
   - Vùng đắp mỗi bên giới hạn bởi taluy `DBAO`, đường `tn` và nét `day`. Taluy vẽ màu vàng trên layer `BK-TN-TK`, `BK-BANG TN-TEXT`, `cpa`, hoặc polyline 2 điểm trên layer `tn` (có ghi chú) cũng được nhận.
   - Đường chia và tên lớp nằm trên layer `PL_MG_DUONG_CHIA`, `PL_MG_TEXT`; chạy lại chỉ thay nét của các mặt cắt được chọn. Bảng thống kê (layer `PL_MG_BANG`) và file `ThongKe_DapMuong...csv` xuất sau bảng số liệu mương.
   - Diện tích đã trừ dầm bê tông và lớp lót ở đỉnh mái (hai hình chữ nhật trên layer `3`). Không tìm thấy dầm/lót thì chia từ đáy lên, không trừ, và có ghi chú. Tổng lệch quá 0,03 m² và quá 3% so với "S. đắp" trong bảng MCN thì có ghi chú kiểm tra.
