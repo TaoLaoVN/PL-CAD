@@ -591,13 +591,23 @@
   (setvar "DIMZIN" dz)
 )
 
+;;; --- cap nhat: so sanh phien ban ---
+(defun T:UpdateTests ()
+  (T:Eq "Cap nhat: doc phien ban" '((2 10 0) nil nil nil nil) (mapcar 'PL:VerParse '("2.10.0" "2.8" "2..0" "2.a.0" "")))
+  (T:Eq "Cap nhat: doc nil" nil (PL:VerParse nil))
+  (T:Eq "Cap nhat: moi hon" '(T T T nil nil nil)
+        (mapcar '(lambda (a) (if (PL:VerNewer a "2.8.0") T)) '("2.8.1" "2.10.0" "3.0.0" "2.8.0" "2.7.9" "1.9.9")))
+  (T:Eq "Cap nhat: thieu du lieu" nil (PL:VerNewer nil "2.8.0"))
+  (T:Chk "Cap nhat: *PL:VER* hop le" (PL:VerParse *PL:VER*))
+)
+
 ;;; ---------------------------------------------------------------------------
 (defun C:PLTEST (/ f out)
   (setq *T:PASS* 0 *T:FAIL* 0 *T:LOG* nil)
   (setvar "CMDECHO" 0)
   (foreach fn (if (vl-catch-all-error-p (vl-catch-all-apply '(lambda () (vla-get-ActiveDocument (vlax-get-acad-object)))))
-                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests T:MuongFillTests)
-                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests T:MuongFillTests T:Integration))
+                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests T:MuongFillTests T:UpdateTests)
+                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests T:MuongFillTests T:UpdateTests T:Integration))
     (setq out (vl-catch-all-apply fn nil))
     (if (vl-catch-all-error-p out)
       (progn (setq *T:FAIL* (1+ *T:FAIL*))

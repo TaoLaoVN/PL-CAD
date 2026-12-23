@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.7.0)
+# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.8.0)
 
 Bộ công cụ gồm:
 - `PhanLop.lsp`: Chương trình AutoLISP/Visual LISP chính (tích hợp sẵn cơ chế tự tạo DCL dự phòng nếu không tìm thấy file `.dcl`).
@@ -9,8 +9,10 @@ Bộ công cụ gồm:
 ## 1. Cài đặt
 
 **Cách khuyến nghị (bản cài):**
-1. Đóng AutoCAD, chạy `PhanLop-Setup-2.7.0.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
+1. Đóng AutoCAD, chạy `PhanLop-Setup-2.8.0.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
 2. Mở lại AutoCAD: tab **Phân Lớp** xuất hiện trên Ribbon, LISP tự nạp mỗi lần khởi động. Không cần `APPLOAD`, không cần nhớ lệnh.
+
+**Cập nhật:** gõ `PLUPDATE` hoặc bấm nút **Cập nhật** (nhóm **Hỗ trợ**). Đồng ý thì công cụ tải bộ cài từ GitHub, đối chiếu mã SHA-256, rồi tự cài sau khi bạn đóng hết AutoCAD. Mỗi ngày một lần khi mở AutoCAD, công cụ kiểm tra ngầm trên GitHub; có bản mới thì báo ở dòng lệnh trong lần mở bản vẽ kế tiếp. Không có mạng thì bỏ qua. Bản 2.7.0 trở về trước chưa có chức năng này nên phải cài tay một lần.
 
 **Gỡ cài đặt:** Settings → Apps → *PhanLop* → Uninstall (hoặc xóa thư mục `%APPDATA%\Autodesk\ApplicationPlugins\PhanLop.bundle`).
 
@@ -33,8 +35,9 @@ Bộ công cụ gồm:
 | **`PLDAONEN`** | Thống kê phạm vi đào nền đường, cùng cách làm với `PLHUUCO` (mặc định hatch ANSI31, màu xanh blue). Có nút "Đào nền đường" trên tab Phân lớp. |
 | **`PLAODUONG`** | Chia lớp thi công kết cấu áo đường (sỏi đỏ 2 × 15 cm, cấp phối đá dăm 2 × 20 cm, BTNC19 7 cm, BTNC12.5 5 cm) và xuất bảng thống kê. Có nút "Áo đường" trên tab Phân lớp. |
 | **`PLMUONG`** | Lấy số liệu 4 góc hố đào mương (2 đáy, 2 đỉnh: cách tim, cao độ) từ các MCN mương, xuất bảng và CSV; phân lớp đắp 0,2 m cho mặt cắt có đắp. Nút "Số liệu mương", nhóm **Cống ngang**. |
+| **`PLUPDATE`** | Kiểm tra và cập nhật bản mới từ GitHub. Nút "Cập nhật", nhóm **Hỗ trợ**. |
 
-Tab **Phân Lớp** có 2 nhóm: **Đường GT** (các lệnh phân lớp, vét hữu cơ, đào nền, áo đường) và **Cống ngang** (`PLMUONG`).
+Tab **Phân Lớp** có 3 nhóm: **Đường GT** (các lệnh phân lớp, vét hữu cơ, đào nền, áo đường), **Cống ngang** (`PLMUONG`) và **Hỗ trợ** (`PLUPDATE`).
 
 ---
 

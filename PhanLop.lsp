@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.7.0
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.8.0
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -13,12 +13,14 @@
 ;;;   - PLAODUONG            : Chia lop thi cong ket cau ao duong (soi do 2x15cm, cap phoi 2x20cm, BTNC19 7cm, BTNC12.5 5cm) + bang thong ke
 ;;;   - PLQ                : Chay nhanh theo cau hinh gan nhat
 ;;;   - PLRESET            : Khoi phuc cau hinh mac dinh
+;;;   - PLUPDATE           : Kiem tra va cap nhat ban moi tu GitHub
 ;;; Luu y:
 ;;;   - Phan lop cat theo phuong ngang song song truc X (tang theo truc Y cua WCS),
 ;;;     ap dung cho mat cat ngang ve trong mat phang XY.
 ;;; ============================================================================
 
 (vl-load-com)
+(setq *PL:VER* "2.8.0")
 
 ;;; ----------------------------------------------------------------------------
 ;;; 1. CAU HINH MAC DINH & LUU TRU
@@ -164,7 +166,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.7.0\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.8.0\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -3842,8 +3844,67 @@
       (PL:EndSys doc)))
   (princ))
 
+;;; ----------------------------------------------------------------------------
+;;; CAP NHAT TU GITHUB (PLUPDATE) - phan mang nam trong PhanLopUpdate.ps1
+;;; ----------------------------------------------------------------------------
+;; "2.10.0" -> (2 10 0); khong dung dang so.so.so -> nil
+(defun PL:VerParse (s / res p ok)
+  (setq ok (and (= (type s) 'STR) (/= s "") (= (vl-string-trim "0123456789." s) "")))
+  (while (and ok s)
+    (setq p (vl-string-search "." s))
+    (if (= (if p (substr s 1 p) s) "") (setq ok nil))
+    (setq res (cons (atoi (if p (substr s 1 p) s)) res)
+          s   (if p (substr s (+ p 2)))))
+  (if (and ok (= (length res) 3)) (reverse res)))
+
+(defun PL:VerNewer (a b / r)
+  (setq a (PL:VerParse a) b (PL:VerParse b))
+  (if (and a b)
+    (progn
+      (while (and a (= (car a) (car b))) (setq a (cdr a) b (cdr b)))
+      (setq r (and a (> (car a) (car b))))))
+  r)
+
+;; Phien ban moi nhat do lan kiem tra ngam gan nhat ghi lai (nil neu chua co)
+(defun PL:UpdLatest (/ d f s)
+  (if (and (setq d (getenv "LOCALAPPDATA")) (setq f (open (strcat d "\\PhanLop\\latest.txt") "r")))
+    (progn (setq s (read-line f)) (close f)))
+  (if (PL:VerParse s) s))
+
+;; Chay PhanLopUpdate.ps1 an, khong cho. Chi dung duong dan cai dat co dinh (khong findfile theo
+;; ten: AutoCAD tim ca trong thu muc ban ve, file la dat o do se bi chay). Tra ve T neu goi duoc.
+(defun PL:UpdRun (action / rel sh r)
+  (setq rel "\\Autodesk\\ApplicationPlugins\\PhanLop.bundle\\Contents\\PhanLopUpdate.ps1")
+  (if (and (getenv "APPDATA") (findfile (strcat (getenv "APPDATA") rel)))
+    (progn
+      (setq sh (vl-catch-all-apply 'vlax-create-object '("WScript.Shell")))
+      (if (and sh (not (vl-catch-all-error-p sh)))
+        (progn
+          (setq r (vl-catch-all-apply 'vlax-invoke-method
+                    (list sh 'Run
+                      (strcat "\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -ExecutionPolicy Bypass -STA -File \"%APPDATA%"
+                              rel "\" -Action " action " -Current " *PL:VER*)
+                      0 :vlax-false)))
+          (vlax-release-object sh)
+          (not (vl-catch-all-error-p r)))))))
+
+;; Khi nap: bao neu da biet co ban moi; kiem tra ngam toi da 1 lan/ngay
+(defun PL:UpdStartup (/ v day)
+  (setq v (PL:UpdLatest) day (itoa (fix (getvar "CDATE"))))
+  (if (PL:VerNewer v *PL:VER*)
+    (prompt (strcat "\n \U+0110\U+00E3 c\U+00F3 b\U+1EA3n PhanLop " v " (\U+0111ang d\U+00F9ng " *PL:VER* "). G\U+00F5 PLUPDATE \U+0111\U+1EC3 c\U+1EADp nh\U+1EADt.")))
+  (if (and (/= (getenv "PL_UPD_DAY") day) (PL:UpdRun "check")) (setenv "PL_UPD_DAY" day)))
+
+(defun C:PLUPDATE ()
+  (prompt
+    (if (PL:UpdRun "update")
+      "\n\U+0110ang ki\U+1EC3m tra b\U+1EA3n m\U+1EDBi, k\U+1EBFt qu\U+1EA3 hi\U+1EC7n trong c\U+1EEDa s\U+1ED5 ri\U+00EAng..."
+      "\nKh\U+00F4ng ch\U+1EA1y \U+0111\U+01B0\U+1EE3c tr\U+00ECnh c\U+1EADp nh\U+1EADt (ch\U+1EC9 d\U+00F9ng \U+0111\U+01B0\U+1EE3c v\U+1EDBi b\U+1EA3n c\U+00E0i b\U+1EB1ng Setup). T\U+1EA3i tay t\U+1EA1i https://github.com/TaoLaoVN/PL-CAD/releases/latest"))
+  (princ))
+
 (prompt "\n==================================================================")
-(prompt "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v2.7.0")
-(prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET | S\U+1ED1 li\U+1EC7u m\U+01B0\U+01A1ng: PLMUONG")
+(prompt (strcat "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v" *PL:VER*))
+(prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET | S\U+1ED1 li\U+1EC7u m\U+01B0\U+01A1ng: PLMUONG | C\U+1EADp nh\U+1EADt: PLUPDATE")
 (prompt "\n==================================================================")
+(vl-catch-all-apply 'PL:UpdStartup nil)
 (princ)
