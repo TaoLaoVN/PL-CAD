@@ -489,7 +489,14 @@
   ;; thieu cpa dinh trai -> goc do dap, B dinh trong; net xien 2 diem khong phai ho dao
   (setq c (PL:MgCells (PL:MgDao ti (list tn bk fL fR tR (T:Pl "CPA" '((-3.0 -1.5) (-3.6 -0.9)))) r) 2))
   (T:Eq "Muong cpa: goc thieu cpa la dap" (list dap dap "3.30" "3.40" "2.20" "") (list (nth 6 c) (nth 7 c) (nth 8 c) (nth 9 c) (nth 10 c) (nth 11 c)))
-  (T:Eq "Muong cpa: goc dap khong ghi chu" "" (last c))
+  (T:Eq "Muong cpa: dap khong co net day -> co ghi chu" nil (= (last c) ""))
+  ;; dinh trai dap: giao net day voi tn (tn y=-2 -> cao do 3.0); TN cat 2 lan -> diem ngoai cung
+  (setq c (PL:MgCells (PL:MgDao ti (list (T:Pl "TN" '((-6.0 -2.0) (-0.5 -2.0) (0.0 -1.0) (6.0 -0.9))) bk fL fR tR
+                                         (T:Pl "DAY" '((-1.0 -3.2) (-3.0 -1.2))) (T:Pl "DAY" '((1.0 -3.2) (3.0 -1.2)))) r) 2))
+  (T:Eq "Muong cpa: dinh dap = giao day - tn" '("-2.20" "3.00" "3.30" "3.40" "2.20" "5.50") (list (nth 6 c) (nth 7 c) (nth 8 c) (nth 9 c) (nth 10 c) (nth 11 c)))
+  (T:Eq "Muong cpa: dinh dap co ghi chu" nil (= (last c) ""))
+  (T:Eq "Muong day-tn: nhieu giao diem lay ngoai cung" '(2.5 -1.5)
+        (PL:MgDayTn '(((1.0 -3.0) (3.0 -1.0))) '(((0.0 -1.0) (1.5 -2.5) (2.0 -1.5) (2.5 -1.5) (4.0 -1.5))) 1.0))
   ;; day ho ve lech 1 cm van la dao
   (setq c (PL:MgCells (PL:MgDao ti (list tn bk fL fR tR (T:Pl "CPA" '((-3.3 -0.9) (-3.3 -1.6) (-2.8 -1.59)))) r) 2))
   (T:Eq "Muong cpa: day ho hoi nghieng" '("-3.30" "3.40") (list (nth 6 c) (nth 7 c)))
@@ -522,13 +529,75 @@
   (setvar "DIMZIN" dz)
 )
 
+;; Phan lop dap PLMUONG: vung DBAO - tn - day, lop 0.2 m tu duoi len
+(defun T:MuongFillTests (/ ti r tn dayR dbR f rows it dz dam g)
+  (setq dz (getvar "DIMZIN")) (setvar "DIMZIN" 0)
+  (defun T:Pl (lay pts) (list 3 nil lay (mapcar '(lambda (q) (list (+ 100.0 (car q)) (+ 50.0 (cadr q)))) pts)))
+  (defun T:Mir (pts) (mapcar '(lambda (q) (list (- (car q)) (cadr q))) pts))
+  (defun T:F2 (l) (mapcar '(lambda (v) (rtos v 2 2)) l))
+  ;; tn y = -2 (cao do 3.0); vung dap hinh thang day 2.3 (x 2..4.3), dinh 0.1, cao 1.1 -> S = 1.32
+  (setq ti (list 0 '(100.0 50.0) "C1" 1234.5)
+        r (list "C1" 1234.5 -1.0 2.0 1.0 2.0 -3.0 4.0 3.0 4.0 2.0 6.0 3.0 1.1 1.32 5.5 "")
+        tn (T:Pl "TN" '((-6.0 -2.0) (0.0 -2.0) (6.0 -2.0)))
+        dayR '((1.0 -3.0) (3.1 -0.9)) dbR '((3.2 -0.9) (4.3 -2.0))
+        f (PL:MgFill ti (list tn (T:Pl "DAY" dayR) (T:Pl "DBAO" dbR)) 1.0))
+  (T:Eq "Muong dap: 5 lop 0.2 + lop du" 6 (length (car f)))
+  (T:Eq "Muong dap: lop 1 duoi cung" '("-2.00" "-1.80" "2.00" "4.30" "0.42") (T:F2 (car (car f))))
+  (T:Eq "Muong dap: lop tren cung la phan du" '("-1.00" "-0.90" "3.00" "3.30" "0.02") (T:F2 (last (car f))))
+  (T:Eq "Muong dap: tong dien tich" "1.32" (rtos (apply '+ (mapcar 'last (car f))) 2 2))
+  (T:Eq "Muong dap: khong co dam / lot -> chia tu day len, co ghi chu" nil (= (cadr f) ""))
+  ;; co dam 0.15x0.30 + lot 0.35x0.10 (layer 3): tru khoi vung dap, duong chia lay moc day lot y = -1.25
+  (setq dam (list (T:Pl "3" '((3.05 -1.2) (3.05 -0.9) (3.2 -0.9) (3.2 -1.2))) (T:Pl "3" '((2.95 -1.15) (3.3 -1.15) (3.3 -1.25) (2.95 -1.25))))
+        g (PL:MgFill ti (append dam (list tn (T:Pl "DAY" dayR) (T:Pl "DBAO" dbR))) 1.0))
+  (T:Eq "Muong dap lot: cach deu 0.2 tu day lot xuong, phia tren 1 lop" '("-1.85" "-1.65" "-1.45" "-1.25" "-0.90") (T:F2 (mapcar 'cadr (car g))))
+  (T:Eq "Muong dap lot: lop duoi cung la phan du" '("-2.00" "-1.85" "2.00" "4.30" "0.32") (T:F2 (car (car g))))
+  (T:Eq "Muong dap lot: lop tren day lot da tru dam, lot" '("-1.25" "-0.90" "3.20" "3.55" "0.05") (T:F2 (nth 4 (car g))))
+  (T:Eq "Muong dap lot: tong da tru dam, lot" "1.214" (rtos (apply '+ (mapcar 'last (car g))) 2 3))
+  (T:Eq "Muong dap lot: khep kin -> khong ghi chu" "" (cadr g))
+  (T:Eq "Muong dap lot: duong chia tai day lot lien mach" '(("2.75" "3.55")) (mapcar 'T:F2 (PL:MgLevel (caddr g) -1.25)))
+  ;; ben trai doi xung, net ve nguoc chieu, taluy sai layer tn; net dung / net mai trong khong phai taluy
+  (T:Eq "Muong dap: ben trai doi xung" (mapcar 'T:F2 (car f))
+        (mapcar 'T:F2 (car (PL:MgFill ti (list tn (T:Pl "DAY" (reverse (T:Mir dayR))) (T:Pl "DBAO" (reverse (T:Mir dbR)))) -1.0))))
+  (setq rows (PL:MgFill ti (list tn (T:Pl "DAY" dayR) (T:Pl "TN" dbR)) 1.0))
+  (T:Eq "Muong dap: taluy ve tren layer tn" (mapcar 'T:F2 (car f)) (mapcar 'T:F2 (car rows)))
+  (T:Eq "Muong dap: taluy layer tn co ghi chu" nil (= (cadr rows) ""))
+  (T:Eq "Muong dap: khong co taluy" '(nil "")
+        (PL:MgFill ti (list tn (T:Pl "DAY" dayR) (T:Pl "DBAO" '((3.2 -0.9) (3.2 -2.0))) (T:Pl "DBAO" '((3.1 -0.75) (1.0 -2.85)))) 1.0))
+  ;; tn cao hon taluy -> khong co vung dap
+  (T:Eq "Muong dap: tn cao hon taluy" nil
+        (car (PL:MgFill ti (list (T:Pl "TN" '((-6.0 -0.5) (6.0 -0.5))) (T:Pl "DAY" dayR) (T:Pl "DBAO" dbR)) 1.0)))
+  ;; chan taluy lo lung tren tn -> van chia lop nhung co ghi chu
+  (setq rows (PL:MgFill ti (list tn (T:Pl "DAY" dayR) (T:Pl "DBAO" '((3.2 -0.9) (3.7 -1.4)))) 1.0))
+  (T:Eq "Muong dap: taluy khong cham tn co ghi chu" '(T T) (list (> (length (car rows)) 0) (/= (cadr rows) "")))
+  ;; mep taluy thang dung tren dau net day (cung x) -> khong duoc bo mep: S = 1.1^2/2 + 1.24^2/2
+  (setq rows (PL:MgFill ti (list tn (T:Pl "DAY" dayR) (T:Pl "DBAO" '((3.1 -0.76) (4.34 -2.0)))) 1.0))
+  (T:Eq "Muong dap: mep taluy trung x voi net day" "1.37" (rtos (apply '+ (mapcar 'last (car rows))) 2 2))
+  ;; doi chieu bang (S phan lop = 1.21): lech 0.02 chua bao, lech 0.05 thi bao
+  (setq it (append dam (list tn (T:Pl "DAY" dayR) (T:Pl "DBAO" dbR))))
+  (T:Eq "Muong dap: nguong lech bang" '(T nil)
+        (mapcar '(lambda (v) (= (cadr (PL:MgFillSec ti it (list "C1" 1234.5 -1.0 2.0 1.0 2.0 -3.0 4.0 3.0 4.0 2.0 6.0 3.0 1.1 v 5.5 ""))) "")) '(1.19 1.16)))
+  ;; dong bang: cung cau truc PHANLOP, cao do = mat tren lop
+  (setq rows (PL:MgFillRows ti r (car f) 1.0 5.0))
+  (T:Eq "Muong dap: dong bang lop 1" '("C1" "1+234.50" "Ph\U+1EA3i" "\U+0110\U+1EAFp L1" "" "0.20" "3.20" "3.20" "2.30" "2.00" "4.30" "0.42")
+        (PL:RowCells (car rows) 2))
+  ;; phan loai net: mau vang = taluy, do = duong bao
+  (setq it '(lambda (lay col) (PL:MgLays lay col)))
+  (T:Eq "Muong net: DBAO" '("DBAO") (apply it '("DBAO" nil)))
+  (T:Eq "Muong net: BK-TN-TK do / vang / khac" '(("BK-TN-TK") ("DBAO") nil)
+        (list (apply it '("BK-TN-TK" 1)) (apply it '("BK-TN-TK" 2)) (apply it '("BK-TN-TK" nil))))
+  (T:Eq "Muong net: cpa vang giu ca hai" '("CPA" "DBAO") (apply it '("cpa" 2)))
+  (T:Eq "Muong net: BK-BANG TN-TEXT" '(("DBAO") nil) (list (apply it '("BK-BANG TN-TEXT" 2)) (apply it '("BK-BANG TN-TEXT" 3))))
+  (T:Eq "Muong net: tn, day" '(("TN") ("DAY")) (list (apply it '("tn" nil)) (apply it '("day" nil))))
+  (setvar "DIMZIN" dz)
+)
+
 ;;; ---------------------------------------------------------------------------
 (defun C:PLTEST (/ f out)
   (setq *T:PASS* 0 *T:FAIL* 0 *T:LOG* nil)
   (setvar "CMDECHO" 0)
   (foreach fn (if (vl-catch-all-error-p (vl-catch-all-apply '(lambda () (vla-get-ActiveDocument (vlax-get-acad-object)))))
-                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests)
-                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests T:Integration))
+                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests T:MuongFillTests)
+                '(T:UnitTests T:DclTests T:FillDimTests T:AoDuongTests T:MuongTests T:MuongFillTests T:Integration))
     (setq out (vl-catch-all-apply fn nil))
     (if (vl-catch-all-error-p out)
       (progn (setq *T:FAIL* (1+ *T:FAIL*))

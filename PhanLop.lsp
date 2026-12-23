@@ -3216,16 +3216,26 @@
 
 (defun PL:MgSlope (x y) (if (and x y) (- x y)))
 
+(defun PL:MgLays (lay col)
+  ;; Loai net: taluy dap ve tren DBAO, hoac mau vang (2) tren BK-TN-TK / BK-BANG TN-TEXT / cpa -> "DBAO"
+  (setq lay (strcase lay))
+  (cond
+    ((= lay "BK-TN-TK") (cond ((= col 1) (list lay)) ((= col 2) (list "DBAO"))))
+    ((= lay "BK-BANG TN-TEXT") (if (= col 2) (list "DBAO")))
+    ((and (= lay "CPA") (= col 2)) (list lay "DBAO"))
+    (T (list lay))))
+
 (defun PL:MgItems (ss / i d s n lb res)
   ;; -> (list titles labels nums); title=(x y coc km) label=(x y kind) num=(x y val c2)
   (setq i 0)
   (while (< i (sslength ss))
     (setq d (entget (ssname ss i)) s (cdr (assoc 1 d)) i (1+ i))
     (cond
-      ((= (cdr (assoc 0 d)) "LWPOLYLINE")
-        (if (or (/= (strcase (cdr (assoc 8 d))) "BK-TN-TK") (= (cdr (assoc 62 d)) 1))
-        (setq res (cons (list 3 (cdr (assoc 10 d)) (strcase (cdr (assoc 8 d)))
-                              (mapcar 'cdr (vl-remove-if-not '(lambda (x) (= (car x) 10)) d))) res))))
+      ((wcmatch (cdr (assoc 0 d)) "LINE,LWPOLYLINE")
+        (setq s (vl-remove-if-not '(lambda (x) (or (= (car x) 10) (and (= (car x) 11) (= (cdr (assoc 0 d)) "LINE")))) d))
+        (foreach lb (PL:MgLays (cdr (assoc 8 d)) (cdr (assoc 62 d)))
+          (if (or (= (cdr (assoc 0 d)) "LWPOLYLINE") (member lb '("DAY" "DBAO")))
+            (setq res (cons (list 3 (cdr (assoc 10 d)) lb (mapcar 'cdr s)) res)))))
       ((and (wcmatch (strcase s) "*KM*") (/= (PL:ExtractCocName s) "") (PL:ExtractKm s))
         (setq res (cons (list 0 (cdr (assoc 10 d)) (PL:MgClean (PL:ExtractCocName s)) (PL:ExtractKm s)) res)))
       ((setq lb (PL:MgLabel s)) (setq res (cons (list 1 (cdr (assoc 10 d)) lb) res)))
@@ -3308,7 +3318,7 @@
 
 ;; ---- 4 goc ho dao -------------------------------------------------------
 ;; Muong co tam lat: moi goc co polyline cpa = dao (canh ngoai day ho + cao do day ho);
-;;   goc khong co cpa = dap (ghi chu "Dap" vao o). Muong dat: 4 goc cua polyline BK-TN-TK mau do.
+;;   goc khong co cpa = dap: dinh dap lay giao cua net layer day (mat duoi tam lat) voi tn, khong giao thi ghi chu "Dap" vao o. Muong dat: 4 goc cua polyline BK-TN-TK mau do.
 (defun PL:MgDap () "\U+0110\U+1EAFp")
 
 (defun PL:MgAddNote (s add) (if (or (null s) (= s "")) add (strcat s "; " add)))
@@ -3317,7 +3327,7 @@
   ;; cac polyline cua layer lay thuoc mat cat, toa do so voi tim
   (setq x0 (car (cadr title)) y0 (cadr (cadr title)))
   (foreach pl polys
-    (if (= (caddr pl) lay)
+    (if (and (= (caddr pl) lay) (< (abs (- (car (car (cadddr pl))) x0)) 10.5) (< (abs (- (cadr (car (cadddr pl))) y0)) 12.0))   ; loc nhanh theo dinh dau
       (progn
         (setq rel (mapcar '(lambda (q) (list (- (car q) x0) (- (cadr q) y0))) (cadddr pl)))
         (if (vl-every '(lambda (q) (and (< (abs (car q)) 10.5) (< -12.0 (cadr q) 2.0))) rel)
@@ -3363,20 +3373,40 @@
       (foreach s segs (if (and (< (- (car s) y) 0.02) (or (null x) (> (cadr s) x))) (setq x (cadr s))))
       (list y x))))
 
-(defun PL:MgCorners (title polys r / dap tn cps bk v datum lined yb segs side c note tnv z)
-  ;; r = ket qua PL:MgSection -> (8 so/chu "Dap" theo thu tu xbl zbl xbr zbr xtl ztl xtr ztr . ghi chu)
-  (setq dap (PL:MgDap) tnv (nth 12 r) note (if (nth 3 r) "" (last r))
-        tn (apply 'append (PL:MgPolys title polys "TN"))   ; tn co the bi ve thanh nhieu doan
-        cps (PL:MgPolys title polys "CPA")
-        bk (PL:MgBk4 (PL:MgPolys title polys "BK-TN-TK"))
-        lined (or cps (and (nth 15 r) (> (nth 15 r) 0.0))))
-  ;; datum: cao do = y + datum
+(defun PL:MgDayTn (days tns sg / a b c p res)
+  ;; giao diem cua net day (mat duoi tam lat mai) voi tn ve phia sg; nhieu giao diem -> lay diem ngoai cung
+  (foreach d days
+    (setq a (car d))
+    (foreach b (cdr d)
+      (foreach tn tns
+        (setq c (car tn))
+        (foreach e (cdr tn)
+          (if (and (setq p (inters (list (car a) (cadr a)) (list (car b) (cadr b)) c e T)) (> (* sg (car p)) 0.05)
+                   (or (null res) (> (* sg (car p)) (* sg (car res)))))
+            (setq res p))
+          (setq c e)))
+      (setq a b)))
+  res)
+
+(defun PL:MgDatum (tn bk tnv zb / v)
+  ;; cao do = y + datum: theo dinh tn gan tim nhat, khong co thi theo day BK-TN-TK
   (cond
     ((and tn tnv)
       (setq v (car tn))
       (foreach q tn (if (< (abs (car q)) (abs (car v))) (setq v q)))
-      (setq datum (- tnv (cadr v))))
-    ((and bk (nth 3 r)) (setq datum (- (nth 3 r) (cadr bk)))))
+      (- tnv (cadr v)))
+    ((and bk zb) (- zb (cadr bk)))))
+
+(defun PL:MgCorners (title polys r / tns days sd dap tn cps bk v datum lined yb segs side c note tnv z)
+  ;; r = ket qua PL:MgSection -> (8 so/chu "Dap" theo thu tu xbl zbl xbr zbr xtl ztl xtr ztr . ghi chu)
+  (setq dap (PL:MgDap) tnv (nth 12 r) note (if (nth 3 r) "" (last r))
+        tns (PL:MgPolys title polys "TN") days (PL:MgPolys title polys "DAY")
+        tn (apply 'append tns)   ; tn co the bi ve thanh nhieu doan
+        cps (PL:MgPolys title polys "CPA")
+        bk (PL:MgBk4 (PL:MgPolys title polys "BK-TN-TK"))
+        lined (or cps (and (nth 15 r) (> (nth 15 r) 0.0))))
+  ;; datum: cao do = y + datum
+  (setq datum (PL:MgDatum tn bk tnv (nth 3 r)))
   (if (and bk datum (nth 3 r) (> (abs (- (+ (cadr bk) datum) (nth 3 r))) 0.05))
     (setq note (PL:MgAddNote note (strcat "\U+0110\U+00E1y BK-TN-TK l\U+1EC7ch b\U+1EA3ng " (PL:NumStr (- (+ (cadr bk) datum) (nth 3 r)) 2) " m - ki\U+1EC3m tra cao \U+0111\U+1ED9"))))
   (cond
@@ -3405,6 +3435,16 @@
     ((nth 2 r)
       (setq c (list (nth 2 r) (nth 3 r) (nth 4 r) (nth 5 r) (nth 6 r) (nth 7 r) (nth 8 r) (nth 9 r))
             note (PL:MgAddNote (last r) "Kh\U+00F4ng c\U+00F3 BK-TN-TK - l\U+1EA5y theo b\U+1EA3ng"))))
+  ;; dinh thuoc dap -> giao cua net day voi tn
+  (if (and c lined datum)
+    (foreach sd (list (list -1.0 4 "tr\U+00E1i") (list 1.0 6 "ph\U+1EA3i"))
+      (if (= (nth (cadr sd) c) dap)
+        (if (setq v (PL:MgDayTn days tns (car sd)))
+          (setq z -1
+                c (mapcar '(lambda (q) (setq z (1+ z))
+                             (cond ((= z (cadr sd)) (car v)) ((= z (1+ (cadr sd))) (+ (cadr v) datum)) (T q))) c)
+                note (PL:MgAddNote note (strcat "\U+0110\U+1EC9nh " (caddr sd) " \U+0111\U+1EAFp (giao day - tn)")))
+          (setq note (PL:MgAddNote note (strcat "\U+0110\U+1EC9nh " (caddr sd) " \U+0111\U+1EAFp, day kh\U+00F4ng c\U+1EAFt tn - ki\U+1EC3m tra")))))))
   (append (if c c (list nil nil nil nil nil nil nil nil)) (list note)))
 
 (defun PL:MgDao (title polys r / c w)
@@ -3469,6 +3509,217 @@
           (progn (foreach ln lines (write-line ln f)) (close f) (prompt (strcat "\n\U+0110\U+00E3 xu\U+1EA5t CSV: " path)))
           (alert "Kh\U+00F4ng th\U+1EC3 ghi file CSV (c\U+00F3 th\U+1EC3 \U+0111ang m\U+1EDF trong Excel)!"))))))
 
+;; ---- Phan lop dap -------------------------------------------------------
+;; Vung dap moi ben = phan nam tren tn, duoi duong bao: net day (mat duoi tam lat) -> mep bo -> taluy DBAO.
+;; Tru dam + lot dinh mai (layer 3). Duong chia nam ngang lay moc day lot, cach deu 0.2 xuong duoi (lop duoi cung la phan du);
+;; phan tren day lot la 1 lop duy nhat.
+(setq PL:MG-HFILL 0.2)
+
+(defun PL:MgYat (pls x / a y v)
+  ;; tung do lon nhat cua cac polyline tai x (nil = khong phu)
+  (foreach p pls
+    (setq a (car p))
+    (foreach b (cdr p)
+      (if (and (<= (min (car a) (car b)) x (max (car a) (car b))) (/= (car a) (car b)))
+        (progn
+          (setq v (+ (cadr a) (/ (* (- x (car a)) (- (cadr b) (cadr a))) (- (car b) (car a)))))
+          (if (or (null y) (> v y)) (setq y v))))
+      (setq a b)))
+  y)
+
+(defun PL:MgTaluy (days tals / best b d q w)
+  ;; cap (day . taluy) khop nhau: dau tren net day cach mep taluy < 0.45, taluy di ra ngoai va khong di len; lay taluy xa nhat
+  (foreach dy days
+    (setq d (if (> (cadr (car dy)) (cadr (last dy))) (car dy) (last dy)))
+    (foreach tl tals
+      (setq q (if (< (distance d (car tl)) (distance d (last tl))) tl (reverse tl)) b (last q))
+      (if (and (> (car d) 0.05) (< (distance d (car q)) 0.45) (> (car b) (+ (car (car q)) 0.1)) (> (car b) (+ (car d) 0.1))
+               (< (cadr b) (+ (cadr (car q)) 0.1)) (or (null w) (> (car b) w)))
+        (setq w (car b)
+              best (list (if (equal d (car dy)) (reverse dy) dy) q tl)))))
+  best)
+
+(defun PL:MgTraps (up tns / xs a c p x0 x1 e t0 t1 u0 u1 cur res)
+  ;; cac hinh thang (x0 t0 u0 x1 t1 u1) co duong bao up cao hon tn, gom thanh nhom lien tuc; bo nhom < 0.005 m2
+  (setq a (car up))
+  (foreach b (cdr up)
+    (setq xs (cons (car a) (cons (car b) xs)))
+    (foreach tn tns
+      (setq c (car tn))
+      (foreach q (cdr tn)
+        (if (setq p (inters a b c q T)) (setq xs (cons (car p) xs)))
+        (if (< (car (car up)) (car q) (car (last up))) (setq xs (cons (car q) xs)))
+        (if (< (car (car up)) (car c) (car (last up))) (setq xs (cons (car c) xs)))
+        (setq c q)))
+    (setq a b))
+  (setq xs (vl-sort xs '<) x0 (car xs) e 1e-7)
+  (foreach x1 (cdr xs)
+    (if (> (- x1 x0) 1e-5)
+      (progn
+        (setq u0 (PL:MgYat (list up) (+ x0 e)) u1 (PL:MgYat (list up) (- x1 e)) t0 (PL:MgYat tns (+ x0 e)) t1 (PL:MgYat tns (- x1 e)))
+        (if (and u0 u1 t0 t1 (> (+ u0 u1) (+ t0 t1 1e-5)))
+          (setq cur (cons (list x0 (min t0 u0) u0 x1 (min t1 u1) u1) cur))
+          (if cur (setq res (cons cur res) cur nil)))
+        (setq x0 x1))))
+  (if cur (setq res (cons cur res)))
+  (apply 'append
+    (vl-remove-if '(lambda (g) (< (apply '+ (mapcar '(lambda (k) (* 0.5 (- (nth 3 k) (car k)) (+ (- (nth 2 k) (cadr k)) (- (nth 5 k) (nth 4 k))))) g)) 0.005)) res)))
+
+(defun PL:MgClip (pts y sg / a res)
+  ;; cat da giac loi, giu phan sg*(y diem - y) >= 0
+  (setq a (last pts))
+  (foreach b pts
+    (if (< (* (- (cadr a) y) (- (cadr b) y)) 0.0)
+      (setq res (cons (list (+ (car a) (/ (* (- y (cadr a)) (- (car b) (car a))) (- (cadr b) (cadr a)))) y) res)))
+    (if (>= (* sg (- (cadr b) y)) 0.0) (setq res (cons b res)))
+    (setq a b))
+  (reverse res))
+
+(defun PL:MgClipX (pts x sg)
+  (mapcar 'reverse (PL:MgClip (mapcar 'reverse pts) x sg)))
+
+(defun PL:MgArea (pts / a s)
+  (setq s 0.0 a (last pts))
+  (foreach b pts (setq s (+ s (* 0.5 (- (* (car a) (cadr b)) (* (car b) (cadr a))))) a b))
+  (abs s))
+
+(defun PL:MgSlab (cells y0 y1 / p s xs)
+  ;; -> (y0 y1 gan xa dien-tich) cua phan vung dap giua 2 cao do
+  (setq s 0.0)
+  (foreach k cells
+    (setq p (PL:MgClip (PL:MgClip k y0 1.0) y1 -1.0))
+    (if (and (> (length p) 2) (> (PL:MgArea p) 1e-7))
+      (setq s (+ s (PL:MgArea p)) xs (append (mapcar 'car p) xs))))
+  (if xs (list y0 y1 (apply 'min xs) (apply 'max xs) s)))
+
+(defun PL:MgDamLot (rects d / x0 x1 y0 y1 dam lot)
+  ;; dam (cao > rong) va lot (rong > cao) dinh mai: hinh chu nhat layer 3 canh dau tren net day d
+  ;; -> (canh ngoai dam, canh ngoai lot, day lot, dinh lot)
+  (foreach p rects
+    (if (<= 4 (length p) 5)
+      (progn
+        (setq x0 (apply 'min (mapcar 'car p)) x1 (apply 'max (mapcar 'car p))
+              y0 (apply 'min (mapcar 'cadr p)) y1 (apply 'max (mapcar 'cadr p)))
+        (if (and (vl-every '(lambda (q) (and (or (equal (car q) x0 0.005) (equal (car q) x1 0.005))
+                                             (or (equal (cadr q) y0 0.005) (equal (cadr q) y1 0.005)))) p)
+                 (< 0.03 (- x1 x0) 1.0) (< 0.03 (- y1 y0) 1.0)
+                 (< (- x0 0.3) (car d) (+ x1 0.3)) (< (- y0 0.3) (cadr d) (+ y1 0.45)))
+          (if (> (- y1 y0) (- x1 x0)) (setq dam (list x0 y0 x1 y1)) (setq lot (list x0 y0 x1 y1)))))))
+  (if (and dam lot) (list (nth 2 dam) (max (nth 2 dam) (nth 2 lot)) (cadr lot) (nth 3 lot))))
+
+(defun PL:MgCutDam (cells dl / res p)
+  ;; bo dam + lot (va mau vun kep giua dam va tam lat): phia trong canh ngoai dam chi giu phan duoi day lot
+  (foreach k cells
+    (foreach p (list (PL:MgClip (PL:MgClipX k (cadr dl) -1.0) (nth 2 dl) -1.0)
+                     (PL:MgClip (PL:MgClipX (PL:MgClipX k (car dl) 1.0) (cadr dl) -1.0) (nth 3 dl) 1.0)
+                     (PL:MgClipX k (cadr dl) 1.0))
+      (if (and (> (length p) 2) (> (PL:MgArea p) 1e-7)) (setq res (cons p res)))))
+  res)
+
+(defun PL:MgFill (title polys sg / mir days tns tals pr up tl dl note cells y0 yt y1 l lays b v)
+  ;; -> (cac lop (y0 y1 gan xa S) tu duoi len, ghi chu, cells); x = khoang cach toi tim phia sg
+  (setq mir '(lambda (lay) (mapcar '(lambda (p) (mapcar '(lambda (q) (list (* sg (car q)) (cadr q))) p)) (PL:MgPolys title polys lay)))
+        days (apply mir (list "DAY")) tns (apply mir (list "TN")) note "")
+  (if (setq pr (PL:MgTaluy days (apply mir (list "DBAO"))))
+    nil
+    ;; taluy ve nham tren layer tn: net 2 diem noi vao dau tren cua net day, ngoai duong tn chinh
+    (if (and (cdr tns) (setq pr (PL:MgTaluy days (vl-remove-if '(lambda (p) (/= (length p) 2)) tns))))
+      (setq tns (vl-remove (caddr pr) tns) note "taluy \U+0111\U+1EAFp v\U+1EBD tr\U+00EAn layer tn")))
+  (if (null pr)
+    (list nil "")
+    (progn
+      (setq tl (last (car pr)) up (car pr) dl (PL:MgDamLot (apply mir (list "3")) tl))
+      (setq b (car (cadr pr)))
+      ;; mep taluy trung x (hoac lui nhe) voi dau net day: day ra 2e-5 de giu canh dung
+      (if (<= (car b) (+ (car tl) 2e-5)) (setq b (list (+ (car tl) 2e-5) (cadr b))))
+      (setq up (append up (list b)))
+      (foreach q (cdr (cadr pr)) (if (> (car q) (+ (car (last up)) 1e-6)) (setq up (append up (list q)))))
+      (setq cells (mapcar '(lambda (k) (list (list (car k) (cadr k)) (list (nth 3 k) (nth 4 k)) (list (nth 3 k) (nth 5 k)) (list (car k) (nth 2 k))))
+                          (PL:MgTraps up tns)))
+      (if (and cells dl) (setq cells (PL:MgCutDam cells dl)))
+      (if cells
+        (progn
+          (setq b (last up) v (PL:MgYat tns (- (car b) 1e-6)))
+          (if (or (null v) (> (- (cadr b) v) 0.05)) (setq note (PL:MgAddNote note "ch\U+00E2n taluy \U+0111\U+1EAFp ch\U+01B0a ch\U+1EA1m tn")))
+          (setq b (car up) v (PL:MgYat tns (+ (car b) 1e-6)))
+          (if (or (null v) (> (- (cadr b) v) 0.05)) (setq note (PL:MgAddNote note "ch\U+00E2n n\U+00E9t day cao h\U+01A1n tn")))
+          (if (null dl) (setq note (PL:MgAddNote note "kh\U+00F4ng th\U+1EA5y d\U+1EA7m/l\U+00F3t \U+0111\U+1EC9nh m\U+00E1i, chia t\U+1EEB \U+0111\U+00E1y l\U+00EAn")))
+          (setq l (mapcar 'cadr (apply 'append cells)) y0 (apply 'min l) yt (apply 'max l)
+                ;; moc chia: day lot; khong co lot thi day vung dap
+                v (if dl (nth 2 dl) y0))
+          (while (> v (+ y0 0.002)) (setq v (- v PL:MG-HFILL)))
+          (while (> (- yt y0) 0.002)
+            (while (<= v (+ y0 0.002)) (setq v (+ v PL:MG-HFILL)))
+            (setq y1 (if (and dl (> y0 (- (nth 2 dl) 0.002))) yt (min yt v)))   ; tren day lot: 1 lop duy nhat
+            (if (< (- yt y1) 0.002) (setq y1 yt))
+            (if (setq l (PL:MgSlab cells y0 y1)) (setq lays (cons l lays)))
+            (setq y0 y1))))
+      (list (reverse lays) note cells))))
+
+(defun PL:MgFillRows (title r lays sg datum / i)
+  ;; cung cau truc dong voi PHANLOP; cao do = mat tren cua lop
+  (setq i 0)
+  (mapcar '(lambda (l / z)
+             (setq i (1+ i) z (if datum (+ (cadr l) datum)))
+             (list "" (strcat "\U+0110\U+1EAFp L" (itoa i)) "" (car l) (cadr l) (- (cadr l) (car l)) (last l) (cadr r)
+                   (if (< sg 0) "Tr\U+00E1i" "Ph\U+1EA3i") (nth 2 l) (nth 3 l) (- (nth 3 l) (nth 2 l)) z z (if (car r) (car r) "")))
+          lays))
+
+(defun PL:MgLevel (cells y / p res)
+  ;; cac doan (gan xa) cua vung dap tai cao do y, noi cac hinh thang lien nhau
+  (foreach k (vl-sort cells '(lambda (a b) (< (apply 'min (mapcar 'car a)) (apply 'min (mapcar 'car b)))))
+    (setq p (mapcar 'car (vl-remove-if-not '(lambda (q) (equal (cadr q) y 1e-6))
+              (PL:MgClip k y 1.0))))
+    (if (and p (> (- (apply 'max p) (apply 'min p)) 1e-5))
+      (if (and res (< (- (apply 'min p) (cadr (car res))) 1e-3))
+        (setq res (cons (list (car (car res)) (max (cadr (car res)) (apply 'max p))) (cdr res)))
+        (setq res (cons (list (apply 'min p) (apply 'max p)) res)))))
+  (reverse res))
+
+(defun PL:MgFillDraw (title fill sg / x0 y0 i h w y x)
+  ;; duong chia giua cac lop + ten lop
+  (setq x0 (car (cadr title)) y0 (cadr (cadr title)) i 0)
+  (foreach l (car fill)
+    (setq i (1+ i) h (- (cadr l) (car l)) w nil)
+    (if (< i (length (car fill)))
+      (foreach v (PL:MgLevel (caddr fill) (cadr l))
+        (entmake (list '(0 . "LINE") '(8 . "PL_MG_DUONG_CHIA") (list 10 (+ x0 (* sg (car v))) (+ y0 (cadr l)) 0.0)
+                       (list 11 (+ x0 (* sg (cadr v))) (+ y0 (cadr l)) 0.0)))))
+    (setq y (* 0.5 (+ (car l) (cadr l))))
+    (foreach v (PL:MgLevel (caddr fill) y) (if (or (null w) (> (- (cadr v) (car v)) (- (cadr w) (car w)))) (setq w v)))
+    (if w
+      (progn
+        (setq x (+ x0 (* sg 0.5 (+ (car w) (cadr w)))) y (+ y0 y))
+        (entmake (list '(0 . "TEXT") '(8 . "PL_MG_TEXT") (list 10 x y 0.0) (list 11 x y 0.0)
+                       (cons 40 (min (PL:GetCfg "txt_h") (* 0.6 h))) (cons 1 (strcat "L" (itoa i)))
+                       (cons 7 (PL:AdStyle)) '(72 . 1) '(73 . 2)))))))
+
+(defun PL:MgFillClear (titles / ss i p)
+  ;; xoa duong chia / ten lop cu, chi trong cac mat cat dang lam lai
+  (setq i 0 ss (ssget "_X" '((8 . "PL_MG_DUONG_CHIA,PL_MG_TEXT") (410 . "Model"))))
+  (while (and ss (< i (sslength ss)))
+    (setq p (cdr (assoc 10 (entget (ssname ss i)))))
+    (if (vl-some '(lambda (a) (and (< (abs (- (car p) (car (cadr a)))) 10.5) (< -12.0 (- (cadr p) (cadr (cadr a))) 2.0))) titles)
+      (entdel (ssname ss i)))
+    (setq i (1+ i))))
+
+(defun PL:MgFillSec (title polys r / fills datum rows tot note)
+  ;; ca 2 ben cua 1 mat cat -> (cac dong, ghi chu, ((sg fill) ...))
+  (setq datum (PL:MgDatum (apply 'append (PL:MgPolys title polys "TN")) (PL:MgBk4 (PL:MgPolys title polys "BK-TN-TK")) (nth 12 r) (nth 3 r))
+        note "" tot 0.0)
+  (foreach sg '(-1.0 1.0)
+    (setq fills (cons (list sg (PL:MgFill title polys sg)) fills)
+          rows (append rows (PL:MgFillRows title r (car (cadr (car fills))) sg datum)))
+    (if (/= (cadr (cadr (car fills))) "")
+      (setq note (PL:MgAddNote note (strcat "\U+0110\U+1EAFp " (if (< sg 0) "tr\U+00E1i" "ph\U+1EA3i") ": " (cadr (cadr (car fills))))))))
+  (foreach q rows (setq tot (+ tot (nth 6 q))))
+  (cond
+    ((and (null rows) (nth 14 r) (> (nth 14 r) 0.0))
+      (setq note (PL:MgAddNote note (strcat "S. \U+0111\U+1EAFp b\U+1EA3ng " (PL:NumStr (nth 14 r) 2) " nh\U+01B0ng kh\U+00F4ng kh\U+00E9p \U+0111\U+01B0\U+1EE3c v\U+00F9ng \U+0111\U+1EAFp - ki\U+1EC3m tra"))))
+    ((and rows (> (abs (- tot (if (nth 14 r) (nth 14 r) 0.0))) (max 0.03 (* 0.03 tot))))
+      (setq note (PL:MgAddNote note (strcat "S. \U+0111\U+1EAFp ph\U+00E2n l\U+1EDBp " (PL:NumStr tot 2) " kh\U+00E1c b\U+1EA3ng " (PL:NumStr (if (nth 14 r) (nth 14 r) 0.0) 2) " - ki\U+1EC3m tra")))))
+  (list rows note fills))
+
 ;; Hop thoai PLMUONG (muong_dlg trong PhanLop.dcl; thieu file -> tao DCL tam)
 (defun PL:WriteMuongDCL (path)
   (PL:WriteUtf8 path
@@ -3518,7 +3769,8 @@
       (unload_dialog dclId)))
   (= res 1))
 
-(defun C:PLMUONG (/ doc ms ss items polys r titles rows prec txtH insPt dup *error*)
+(defun C:PLMUONG (/ doc ms ss items polys r titles rows prec txtH insPt dup fl d fillRows tot
+                    *PL:TBLTITLE* *PL:TBLLAYER* *PL:TBLSTYLE* *PL:CSVNAME* *error*)
   (vl-load-com)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
   (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)) ms (vla-get-ModelSpace doc))
@@ -3532,7 +3784,8 @@
       (prompt "\nQu\U+00E9t ch\U+1ECDn v\U+00F9ng c\U+00E1c m\U+1EB7t c\U+1EAFt ngang m\U+01B0\U+01A1ng (text t\U+00EAn c\U+1ECDc + b\U+1EA3ng cao \U+0111\U+1ED9): ")
       (setq ss (ssget '((-4 . "<OR")
                           (-4 . "<AND") (0 . "TEXT,MTEXT") (-4 . "<NOT") (8 . "PL_*") (-4 . "NOT>") (-4 . "AND>")
-                          (-4 . "<AND") (0 . "LWPOLYLINE") (8 . "cpa,tn,BK-TN-TK") (-4 . "AND>")
+                          (-4 . "<AND") (0 . "LWPOLYLINE") (8 . "cpa,tn,BK-TN-TK,day,DBAO,BK-BANG TN-TEXT,3") (-4 . "AND>")
+                          (-4 . "<AND") (0 . "LINE") (8 . "day,DBAO,BK-TN-TK,BK-BANG TN-TEXT") (-4 . "AND>")
                          (-4 . "OR>"))))))
   (if ss
     (progn
@@ -3548,23 +3801,43 @@
       (setq polys (vl-remove-if-not '(lambda (it) (= (car it) 3)) items))
       (setq items (vl-remove-if '(lambda (it) (member (car it) '(0 3))) items))
       (prompt (strcat "\nT\U+00ECm th\U+1EA5y " (itoa (length titles)) " m\U+1EB7t c\U+1EAFt."))
+      (PL:EnsureLayer doc "PL_MG_DUONG_CHIA" 30) (PL:EnsureLayer doc "PL_MG_TEXT" 2)
+      (PL:MgFillClear titles)
       (foreach t1 titles
         (setq r (PL:MgSection t1 items))
-        (setq rows (cons (PL:MgDao t1 polys r) rows)))
+        (setq d (PL:MgDao t1 polys r) fl (PL:MgFillSec t1 polys r))
+        (if (/= (cadr fl) "") (setq d (append (reverse (cdr (reverse d))) (list (PL:MgAddNote (last d) (cadr fl))))))
+        (setq rows (cons d rows) fillRows (append (reverse (car fl)) fillRows))
+        (foreach q (caddr fl) (PL:MgFillDraw t1 (cadr q) (car q))))
       (setq rows (vl-sort rows '(lambda (a b) (< (cadr a) (cadr b)))))
       (if rows
         (progn
           (setq *PL:LASTROWS* rows)
           (prompt (strcat "\n==> " (itoa (length rows)) " d\U+00F2ng k\U+1EBFt qu\U+1EA3, "
                           (itoa (length (vl-remove-if '(lambda (r) (= (last r) "")) rows)))
-                          " m\U+1EB7t c\U+1EAFt c\U+1EA7n ki\U+1EC3m tra (xem c\U+1ED9t Ghi ch\U+00FA)."))
+                          " m\U+1EB7t c\U+1EAFt c\U+00F3 ghi ch\U+00FA (xem c\U+1ED9t Ghi ch\U+00FA)."))
           (if *PL:OLD_OSMODE* (setvar "OSMODE" *PL:OLD_OSMODE*))
           (if (= (PL:GetCfg "mg_table") 1)
             (progn
               (setq insPt (getpoint "\nCh\U+1ECDn \U+0111i\U+1EC3m \U+0111\U+1EB7t b\U+1EA3ng (Enter \U+0111\U+1EC3 b\U+1ECF qua): "))
               (setvar "OSMODE" 0)
               (if insPt (PL:MgTable doc ms insPt rows prec txtH))))
-          (if (= (PL:GetCfg "mg_csv") 1) (PL:MgCsv rows prec)))
+          (if (= (PL:GetCfg "mg_csv") 1) (PL:MgCsv rows prec))
+          (setq fillRows (PL:SortByKm (reverse fillRows)))
+          (if fillRows
+            (progn
+              (setq tot 0.0)
+              (foreach q fillRows (setq tot (+ tot (nth 6 q))))
+              (prompt (strcat "\n==> Ph\U+00E2n l\U+1EDBp \U+0111\U+1EAFp: " (itoa (length fillRows)) " l\U+1EDBp, t\U+1ED5ng " (rtos tot 2 prec) " m2."))
+              (setq *PL:TBLTITLE* "B\U+1EA2NG TH\U+1ED0NG K\U+00CA PH\U+00C2N L\U+1EDAP \U+0110\U+1EAEP M\U+01AF\U+01A0NG" *PL:TBLLAYER* "PL_MG_BANG"
+                    *PL:TBLSTYLE* (PL:AdStyle) *PL:CSVNAME* "ThongKe_DapMuong")
+              (if (= (PL:GetCfg "mg_table") 1)
+                (progn
+                  (if *PL:OLD_OSMODE* (setvar "OSMODE" *PL:OLD_OSMODE*))
+                  (setq insPt (getpoint "\nCh\U+1ECDn \U+0111i\U+1EC3m \U+0111\U+1EB7t b\U+1EA3ng ph\U+00E2n l\U+1EDBp \U+0111\U+1EAFp (Enter \U+0111\U+1EC3 b\U+1ECF qua): "))
+                  (setvar "OSMODE" 0)
+                  (if insPt (PL:InsertCADTable doc ms insPt fillRows prec txtH))))
+              (if (= (PL:GetCfg "mg_csv") 1) (PL:ExportCSV fillRows prec)))))
         (prompt "\nKh\U+00F4ng t\U+00ECm th\U+1EA5y m\U+1EB7t c\U+1EAFt n\U+00E0o (c\U+1EA7n text \"C\U+1ECDc: ...\\PKm: ...\")."))
       (PL:EndSys doc)))
   (princ))

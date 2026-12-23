@@ -5,6 +5,8 @@
 - Them lenh PLMUONG va nut ribbon "So lieu muong": quet cac MCN muong (text "Coc: ...\PKm: ...", bang CAO DO THIET KE / K/C LE THIET KE / CD TU NHIEN), xuat CSV moi coc: 2 diem day dao + 2 diem dinh dao (cach tim, cao do), B day dao, B dinh dao, CD day muong TK, L tam lat; cot Ghi chu danh dau MCN khac 5 diem / thieu so lieu.
 - PLMUONG chay giong PLHUUCO/PLDAONEN: hop thoai tuy chon (chen bang CAD layer PL_BANG_MUONG, xuat CSV, so le, chieu cao chu) -> quet chon -> chon diem dat bang -> luu CSV.
 - PLMUONG xac dinh 4 goc theo loai muong: muong co tam dan (co polyline cpa hoac L.Tam lat > 0): goc nao co cpa la dao (canh ngoai day ho + cao do day ho), goc khong co cpa ghi "Dap"; muong dat: lay 4 goc cua polyline BK-TN-TK mau do. Khong co BK-TN-TK thi lay theo bang va ghi chu.
+- PLMUONG: dinh thuoc dap (khong co cpa) lay giao diem cua net layer day (mat duoi tam lat mai) voi duong tn, co ghi chu; hai net khong cat nhau thi van ghi "Dap" va bao kiem tra.
+- PLMUONG: phan lop dap cho mat cat co dap. Vung dap = taluy DBAO - tn - day, tru dam va lot dinh mai (layer 3); duong chia lay moc day lot, cach deu 0.2 m xuong duoi, lop duoi cung la phan du, phan tren day lot la 1 lop duy nhat; ve duong chia + ten lop (PL_MG_DUONG_CHIA, PL_MG_TEXT), bang (PL_MG_BANG) va CSV ThongKe_DapMuong; doi chieu voi S. dap trong bang MCN, lech thi ghi chu.
 - Bo tinh ho dao theo 3 thong so (ha day, mo rong, day lop mai) va bo cac o nay khoi hop thoai PLMUONG.
 - Sua loi PLMUONG: "no function definition: PL:MGCELLS"; sai cao do khi duong tn bi ve thanh nhieu doan; lay nham net xien cpa lam dinh dao.
 - Ribbon chia 2 nhom: "Duong GT" (cac nut cu) va "Cong ngang" (So lieu muong).
