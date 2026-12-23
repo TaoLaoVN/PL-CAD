@@ -627,6 +627,11 @@
   (setq *PL:DEFCFG* '(("mode_k" . 1)))
   (load (strcat *T:ROOT* "/PhanLop.lsp"))
   (T:Eq "Nap lai: khoa moi co gia tri mac dinh" 1 ((lambda (/ *PL:CFG*) (PL:GetCfg "mg_fill"))))
+  ;; danh sach tin cay
+  (T:Eq "Tin cay: nhan dung thu muc" '(T T T T nil nil nil nil)
+        (mapcar '(lambda (p) (PL:TrustHas p "C:\\A\\B\\Contents"))
+          '("C:\\A\\B\\Contents" "x;c:/a/b/contents/" "C:\\A\\..." "C:\\A\\B\\Contents\\..." "" "C:\\A\\B" "C:\\A\\B\\Contents2" "C:\\A\\B2\\...")))
+  (T:Eq "Tin cay: giu muc cu" '("D" "X;Y;D" "X;D") (mapcar '(lambda (p) (PL:TrustAdd p "D")) '("" "X;Y" ";X;")))
   (T:Chk "Cap nhat: *PL:VER* hop le" (PL:VerParse *PL:VER*))
 )
 

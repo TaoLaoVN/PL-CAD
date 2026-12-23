@@ -5,7 +5,7 @@ if (-not $core) { Write-Error "Khong tim thay accoreconsole.exe"; exit 2 }
 $lsp = ($root -replace '\\','/') + '/PhanLop.lsp'
 $tst = ($PSScriptRoot -replace "\\","/") + "/PhanLopTest.lsp"
 $scr = Join-Path $env:TEMP 'plt.scr'
-Set-Content -Path $scr -Encoding ASCII -Value @("(setvar `"TRUSTEDPATHS`" (strcat (getvar `"TRUSTEDPATHS`") `";$($root -replace "\\","/")/...;$($PSScriptRoot -replace "\\","/")/...`"))","(setq *T:ROOT* `"$($root -replace "\\","/")`")","(load `"$lsp`")","(load `"$tst`")","PLTEST","QUIT","Y")
+Set-Content -Path $scr -Encoding ASCII -Value @("(setq *T:TP* (getvar `"TRUSTEDPATHS`"))","(setvar `"TRUSTEDPATHS`" (strcat (getvar `"TRUSTEDPATHS`") `";$($root -replace "\\","/")/...;$($PSScriptRoot -replace "\\","/")/...`"))","(setq *T:ROOT* `"$($root -replace "\\","/")`")","(load `"$lsp`")","(load `"$tst`")","PLTEST","(setvar `"TRUSTEDPATHS`" *T:TP*)","QUIT","Y")
 $res = Join-Path $root 'last-result.txt'
 Remove-Item $res -ErrorAction SilentlyContinue
 & $core /s $scr /l en-US | Out-Host

@@ -1,5 +1,9 @@
 # Nhật ký thay đổi
 
+## 2.8.3
+
+- Het bi AutoCAD hoi nap PhanLop.lsp moi lan mo ban ve: bo cai them o chon "Tin cay thu muc cai PhanLop" (mac dinh tat), them lenh PLTRUST; neu thu muc chua duoc tin cay thi PhanLop hoi 1 lan. Chi them khi nguoi dung dong y; go cai dat thi go luon khoi danh sach.
+
 ## 2.8.2
 
 - PLUPDATE: cai ngay khi AutoCAD con mo, xong go PLRELOAD trong tung ban ve dang mo de dung ban moi. File bi khoa thi cho dong AutoCAD nhu truoc. Len 2.8.2 tu 2.8.0 / 2.8.1 van phai dong AutoCAD.

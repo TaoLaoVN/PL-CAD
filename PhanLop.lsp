@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.8.2
+;;; PhanLop.lsp - Lisp Phan Lop Dat Dap Chuyen Nghiep (K95 / K98) - v2.8.3
 ;;; Tinh nang:
 ;;;   - Giao dien DCL truc quan, luu cau hinh tu dong
 ;;;   - Ho tro chia lop deu hoac K98 (dinh) + K95 (duoi)
@@ -14,13 +14,14 @@
 ;;;   - PLQ                : Chay nhanh theo cau hinh gan nhat
 ;;;   - PLRESET            : Khoi phuc cau hinh mac dinh
 ;;;   - PLUPDATE           : Kiem tra va cap nhat ban moi tu GitHub
+;;;   - PLTRUST            : Them thu muc cai PhanLop vao danh sach tin cay cua AutoCAD (het bi hoi khi mo ban ve)
 ;;; Luu y:
 ;;;   - Phan lop cat theo phuong ngang song song truc X (tang theo truc Y cua WCS),
 ;;;     ap dung cho mat cat ngang ve trong mat phang XY.
 ;;; ============================================================================
 
 (vl-load-com)
-(setq *PL:VER* "2.8.2")
+(setq *PL:VER* "2.8.3")
 
 ;;; ----------------------------------------------------------------------------
 ;;; 1. CAU HINH MAC DINH & LUU TRU
@@ -167,7 +168,7 @@
   (setq lines
     '(
           "phanlop_dlg : dialog {"
-          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.8.2\";"
+          "    label = \"PH\U+00C2N L\U+1EDAP \U+0110\U+1EA4T \U+0110\U+1EAEP CHUY\U+00CAN NGHI\U+1EC6P (K95 / K98) - v2.8.3\";"
           "    spacer;"
           "    : row {"
           "        : boxed_column {"
@@ -3912,9 +3913,62 @@
       "\nKh\U+00F4ng ch\U+1EA1y \U+0111\U+01B0\U+1EE3c tr\U+00ECnh c\U+1EADp nh\U+1EADt (ch\U+1EC9 d\U+00F9ng \U+0111\U+01B0\U+1EE3c v\U+1EDBi b\U+1EA3n c\U+00E0i b\U+1EB1ng Setup). T\U+1EA3i tay t\U+1EA1i https://github.com/TaoLaoVN/PL-CAD/releases/latest"))
   (princ))
 
+;;; ----------------------------------------------------------------------------
+;;; TIN CAY THU MUC CAI (PLTRUST): %APPDATA% khong duoc AutoCAD tu tin cay nen SECURELOAD hoi moi ban ve.
+;;; Chi them khi nguoi dung dong y.
+;;; ----------------------------------------------------------------------------
+(defun PL:TrustDir (/ d)
+  (setq d (strcat (if (getenv "APPDATA") (getenv "APPDATA") "") "\\Autodesk\\ApplicationPlugins\\PhanLop.bundle\\Contents"))
+  (if (findfile (strcat d "\\PhanLop.lsp")) d))
+
+(defun PL:TrustHas (paths dir / p one res)
+  ;; "x\..." = x va moi thu muc con
+  (setq dir (strcase dir) paths (strcase (vl-string-translate "/" "\\" paths)))
+  (while paths
+    (setq p (vl-string-search ";" paths)
+          one (vl-string-trim " " (if p (substr paths 1 p) paths))
+          paths (if p (substr paths (+ p 2))))
+    (if (and (> (strlen one) 4) (= (substr one (- (strlen one) 3)) "\\..."))
+      (if (= (vl-string-search (substr one 1 (- (strlen one) 3)) (strcat dir "\\")) 0) (setq res T))
+      (if (= (vl-string-right-trim "\\" one) dir) (setq res T))))
+  res)
+
+(defun PL:TrustAdd (paths dir)
+  (setq paths (vl-string-trim "; " paths))
+  (if (= paths "") dir (strcat paths ";" dir)))
+
+;; Hoi co / khong -> 6 = co, 7 = khong, nil = khong hien duoc
+(defun PL:TrustAsk (dir / sh r)
+  (setq sh (vl-catch-all-apply 'vlax-create-object '("WScript.Shell")))
+  (if (and sh (not (vl-catch-all-error-p sh)))
+    (progn
+      (setq r (vl-catch-all-apply 'vlax-invoke-method
+                (list sh 'Popup (strcat "AutoCAD h\U+1ECFi n\U+1EA1p PhanLop m\U+1ED7i l\U+1EA7n m\U+1EDF b\U+1EA3n v\U+1EBD v\U+00EC th\U+01B0 m\U+1EE5c c\U+00E0i ch\U+01B0a \U+0111\U+01B0\U+1EE3c tin c\U+1EADy. Th\U+00EAm th\U+01B0 m\U+1EE5c n\U+00E0y v\U+00E0o danh s\U+00E1ch tin c\U+1EADy (TRUSTEDPATHS)?\n\n" dir "\n\nL\U+01B0u \U+00FD: sau \U+0111\U+00F3 m\U+1ECDi file LISP trong \U+0111\U+00FAng th\U+01B0 m\U+1EE5c n\U+00E0y \U+0111\U+01B0\U+1EE3c n\U+1EA1p m\U+00E0 kh\U+00F4ng h\U+1ECFi. C\U+00E1c th\U+01B0 m\U+1EE5c kh\U+00E1c kh\U+00F4ng \U+0111\U+1ED5i. \U+0110\U+1ED5i \U+00FD th\U+00EC g\U+00F5 PLTRUST, ho\U+1EB7c g\U+1EE1 trong OPTIONS > Files > Trusted Locations.") 0 "PhanLop" 4132)))
+      (vlax-release-object sh)
+      (if (member r '(6 7)) r))))
+
+(defun PL:TrustApply (dir)
+  (vl-catch-all-apply 'setvar (list "TRUSTEDPATHS" (PL:TrustAdd (getvar "TRUSTEDPATHS") dir)))
+  (prompt (if (PL:TrustHas (getvar "TRUSTEDPATHS") dir) "\n\U+0110\U+00E3 th\U+00EAm th\U+01B0 m\U+1EE5c PhanLop v\U+00E0o danh s\U+00E1ch tin c\U+1EADy." "\nKh\U+00F4ng th\U+00EAm \U+0111\U+01B0\U+1EE3c (c\U+00F3 th\U+1EC3 TRUSTEDPATHS b\U+1ECB qu\U+1EA3n tr\U+1ECB vi\U+00EAn kh\U+00F3a).")))
+
+;; Khi nap: hoi dung 1 lan neu AutoCAD dang canh bao va thu muc chua duoc tin cay
+(defun PL:TrustStartup (/ dir r)
+  (if (and (/= (getvar "SECURELOAD") 0) (/= (getenv "PL_TRUST_ASKED") "1")
+           (setq dir (PL:TrustDir)) (not (PL:TrustHas (getvar "TRUSTEDPATHS") dir))
+           (setq r (PL:TrustAsk dir)))
+    (progn (setenv "PL_TRUST_ASKED" "1") (if (= r 6) (PL:TrustApply dir)))))
+
+(defun C:PLTRUST (/ dir)
+  (cond
+    ((null (setq dir (PL:TrustDir))) (prompt "\nKh\U+00F4ng t\U+00ECm th\U+1EA5y b\U+1EA3n PhanLop c\U+00E0i b\U+1EB1ng Setup."))
+    ((PL:TrustHas (getvar "TRUSTEDPATHS") dir) (prompt "\nTh\U+01B0 m\U+1EE5c PhanLop \U+0111\U+00E3 \U+0111\U+01B0\U+1EE3c tin c\U+1EADy."))
+    ((= (PL:TrustAsk dir) 6) (PL:TrustApply dir)))
+  (princ))
+
 (prompt "\n==================================================================")
 (prompt (strcat "\n \U+0110\U+00E3 t\U+1EA3i Lisp Ph\U+00E2n L\U+1EDBp \U+0110\U+1EA5t \U+0110\U+1EAFp Chuy\U+00EAn Nghi\U+1EC7p v" *PL:VER*))
 (prompt "\n L\U+1EC7nh: PHANLOP (ho\U+1EB7c PLP) | Ch\U+1EA1y nhanh: PLQ | M\U+1EB7c \U+0111\U+1ECBnh: PLRESET | S\U+1ED1 li\U+1EC7u m\U+01B0\U+01A1ng: PLMUONG | C\U+1EADp nh\U+1EADt: PLUPDATE")
 (prompt "\n==================================================================")
 (vl-catch-all-apply 'PL:UpdStartup nil)
+(vl-catch-all-apply 'PL:TrustStartup nil)
 (princ)

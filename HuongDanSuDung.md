@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.8.2)
+# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.8.3)
 
 Bộ công cụ gồm:
 - `PhanLop.lsp`: Chương trình AutoLISP/Visual LISP chính (tích hợp sẵn cơ chế tự tạo DCL dự phòng nếu không tìm thấy file `.dcl`).
@@ -9,10 +9,12 @@ Bộ công cụ gồm:
 ## 1. Cài đặt
 
 **Cách khuyến nghị (bản cài):**
-1. Đóng AutoCAD, chạy `PhanLop-Setup-2.8.2.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
+1. Đóng AutoCAD, chạy `PhanLop-Setup-2.8.3.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
 2. Mở lại AutoCAD: tab **Phân Lớp** xuất hiện trên Ribbon, LISP tự nạp mỗi lần khởi động. Không cần `APPLOAD`, không cần nhớ lệnh.
 
 **Cập nhật:** gõ `PLUPDATE` hoặc bấm nút **Cập nhật** (nhóm **Hỗ trợ**). Đồng ý thì công cụ tải bộ cài từ GitHub, đối chiếu mã SHA-256, rồi cài ngay, không cần đóng AutoCAD. Khi báo xong, gõ `PLRELOAD` trong từng bản vẽ đang mở để dùng bản mới; nút ribbon mới (nếu có) hiện sau khi mở lại AutoCAD. Nếu file đang bị khóa, công cụ chờ bạn đóng hết AutoCAD rồi tự cài. Bản 2.8.0 và 2.8.1 vẫn phải đóng AutoCAD khi cập nhật. Mỗi ngày một lần khi mở AutoCAD, công cụ kiểm tra ngầm trên GitHub; có bản mới thì báo ở dòng lệnh trong lần mở bản vẽ kế tiếp. Không có mạng thì bỏ qua. Bản 2.7.0 trở về trước chưa có chức năng này nên phải cài tay một lần.
+
+**AutoCAD hỏi nạp `PhanLop.lsp` mỗi lần mở bản vẽ:** do thư mục cài chưa nằm trong danh sách tin cậy của AutoCAD. Đánh dấu ô **Tin cậy thư mục cài PhanLop** khi cài, hoặc gõ `PLTRUST` rồi bấm Yes. Sau đó mọi file LISP trong đúng thư mục này được nạp mà không hỏi; các thư mục khác không đổi. Nếu chưa tin cậy, PhanLop cũng tự hỏi một lần sau khi được nạp. Gỡ lại trong `OPTIONS` → Files → Trusted Locations.
 
 **Gỡ cài đặt:** Settings → Apps → *PhanLop* → Uninstall (hoặc xóa thư mục `%APPDATA%\Autodesk\ApplicationPlugins\PhanLop.bundle`).
 
@@ -36,6 +38,7 @@ Bộ công cụ gồm:
 | **`PLAODUONG`** | Chia lớp thi công kết cấu áo đường (sỏi đỏ 2 × 15 cm, cấp phối đá dăm 2 × 20 cm, BTNC19 7 cm, BTNC12.5 5 cm) và xuất bảng thống kê. Có nút "Áo đường" trên tab Phân lớp. |
 | **`PLMUONG`** | Lấy số liệu 4 góc hố đào mương (2 đáy, 2 đỉnh: cách tim, cao độ) từ các MCN mương, xuất bảng và CSV; phân lớp đắp 0,2 m cho mặt cắt có đắp. Nút "Số liệu mương", nhóm **Cống ngang**. |
 | **`PLRELOAD`** | Nạp lại PhanLop trong bản vẽ đang mở, dùng sau khi `PLUPDATE` báo cập nhật xong. |
+| **`PLTRUST`** | Thêm thư mục cài PhanLop vào danh sách tin cậy của AutoCAD (có hỏi trước). |
 | **`PLUPDATE`** | Kiểm tra và cập nhật bản mới từ GitHub. Nút "Cập nhật", nhóm **Hỗ trợ**. |
 
 Tab **Phân Lớp** có 3 nhóm: **Đường GT** (các lệnh phân lớp, vét hữu cơ, đào nền, áo đường), **Cống ngang** (`PLMUONG`) và **Hỗ trợ** (`PLUPDATE`).

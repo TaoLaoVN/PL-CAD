@@ -1,0 +1,52 @@
+// Them / go thu muc PhanLop trong TRUSTEDPATHS cua moi phien ban va profile AutoCAD.
+function TrustNorm(S: String): String;
+begin
+  Result := Lowercase(Trim(S));
+  StringChangeEx(Result, '/', '\', True);
+  StringChangeEx(Result, '%userprofile%', Lowercase(GetEnv('USERPROFILE')), True);
+  StringChangeEx(Result, '%appdata%', Lowercase(GetEnv('APPDATA')), True);
+  Result := RemoveBackslashUnlessRoot(Result);
+end;
+
+// Giu nguyen cac muc khac; Add = False thi chi go Dir
+function TrustEdit(Old, Dir: String; Add: Boolean): String;
+var P: Integer; One: String; Found: Boolean;
+begin
+  Result := ''; Found := False;
+  while Old <> '' do begin
+    P := Pos(';', Old);
+    if P = 0 then P := Length(Old) + 1;
+    One := Copy(Old, 1, P - 1);
+    Delete(Old, 1, P);
+    if Trim(One) = '' then Continue;
+    if TrustNorm(One) = TrustNorm(Dir) then begin
+      if Found or not Add then Continue;
+      Found := True;
+    end;
+    if Result <> '' then Result := Result + ';';
+    Result := Result + One;
+  end;
+  if Add and not Found then begin
+    if Result <> '' then Result := Result + ';';
+    Result := Result + Dir;
+  end;
+end;
+
+procedure TrustAll(Root, Dir: String; Add: Boolean);
+var R, A, P: TArrayOfString; I, J, K: Integer; Key, Old, New: String;
+begin
+  if not RegGetSubkeyNames(HKCU, Root, R) then Exit;
+  for I := 0 to GetArrayLength(R) - 1 do
+    if RegGetSubkeyNames(HKCU, Root + '\' + R[I], A) then
+      for J := 0 to GetArrayLength(A) - 1 do
+        if RegGetSubkeyNames(HKCU, Root + '\' + R[I] + '\' + A[J] + '\Profiles', P) then
+          for K := 0 to GetArrayLength(P) - 1 do begin
+            Key := Root + '\' + R[I] + '\' + A[J] + '\Profiles\' + P[K] + '\Variables';
+            if RegKeyExists(HKCU, Key) then begin
+              Old := '';
+              RegQueryStringValue(HKCU, Key, 'TRUSTEDPATHS', Old);
+              New := TrustEdit(Old, Dir, Add);
+              if New <> Old then RegWriteExpandStringValue(HKCU, Key, 'TRUSTEDPATHS', New);
+            end;
+          end;
+end;
