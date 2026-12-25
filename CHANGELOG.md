@@ -1,6 +1,6 @@
 # Nhật ký thay đổi
 
-## Chưa phát hành
+## 2.8.4
 
 - PLMUONG: them bang chieu dai net day theo tung coc (trai, phai, tong) va CSV ThongKe_DayMuong; tat / bat bang o "Xuat chieu dai net day theo coc" trong hop thoai.
 

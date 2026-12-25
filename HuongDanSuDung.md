@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.8.3)
+# Hướng dẫn sử dụng Lisp Phân Lớp Đất Đắp (PhanLop v2.8.4)
 
 Bộ công cụ gồm:
 - `PhanLop.lsp`: Chương trình AutoLISP/Visual LISP chính (tích hợp sẵn cơ chế tự tạo DCL dự phòng nếu không tìm thấy file `.dcl`).
@@ -9,7 +9,7 @@ Bộ công cụ gồm:
 ## 1. Cài đặt
 
 **Cách khuyến nghị (bản cài):**
-1. Đóng AutoCAD, chạy `PhanLop-Setup-2.8.3.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
+1. Đóng AutoCAD, chạy `PhanLop-Setup-2.8.4.exe` (không cần quyền admin, cài cho tài khoản Windows hiện tại).
 2. Mở lại AutoCAD: tab **Phân Lớp** xuất hiện trên Ribbon, LISP tự nạp mỗi lần khởi động. Không cần `APPLOAD`, không cần nhớ lệnh.
 
 **Cập nhật:** gõ `PLUPDATE` hoặc bấm nút **Cập nhật** (nhóm **Hỗ trợ**). Đồng ý thì công cụ tải bộ cài từ GitHub, đối chiếu mã SHA-256, rồi cài ngay, không cần đóng AutoCAD. Khi báo xong, gõ `PLRELOAD` trong từng bản vẽ đang mở để dùng bản mới; nút ribbon mới (nếu có) hiện sau khi mở lại AutoCAD. Nếu file đang bị khóa, công cụ chờ bạn đóng hết AutoCAD rồi tự cài. Bản 2.8.0 và 2.8.1 vẫn phải đóng AutoCAD khi cập nhật. Mỗi ngày một lần khi mở AutoCAD, công cụ kiểm tra ngầm trên GitHub; có bản mới thì báo ở dòng lệnh trong lần mở bản vẽ kế tiếp. Không có mạng thì bỏ qua. Bản 2.7.0 trở về trước chưa có chức năng này nên phải cài tay một lần.
