@@ -59,6 +59,7 @@
     (cons "mg_table"     1)       ; PLMUONG: 1 = chen bang CAD
     (cons "mg_csv"       1)       ; PLMUONG: 1 = xuat CSV
     (cons "mg_fill"      1)       ; PLMUONG: 1 = phan lop dap (duong chia, bang, CSV)
+    (cons "mg_day"       1)       ; PLMUONG: 1 = bang chieu dai net day theo coc (bang, CSV)
     ;; Quy tac nhan hatch (r1_ = PLHUUCO, r2_ = PLDAONEN): kieu / mau / layer, moi tieu chi co co bat-tat
     (cons "r1_pat"       "ANSI37") (cons "r1_pat_on" 1) (cons "r1_col" "")        (cons "r1_col_on" 0) (cons "r1_lay" "") (cons "r1_lay_on" 0)
     (cons "r2_pat"       "ANSI31") (cons "r2_pat_on" 1) (cons "r2_col" "ACI:5")   (cons "r2_col_on" 1) (cons "r2_lay" "") (cons "r2_lay_on" 0)
@@ -3308,9 +3309,9 @@
             (- (nth br off) (nth bl off)) (- (last off) (car off))
             tnv dao dap lat (if note note "")))))
 
-(defun PL:MgCsvName (rows / kms lo hi)
+(defun PL:MgCsvName (rows pre / kms lo hi)
   (setq kms (mapcar 'cadr rows) lo (apply 'min kms) hi (apply 'max kms))
-  (strcat "ThongKe_MuongMCN" (if (< (- hi lo) 0.005) (strcat "_Km" (PL:FmtKm lo)) (strcat "_Km" (PL:FmtKm lo) "_Km" (PL:FmtKm hi))) ".csv"))
+  (strcat pre (if (< (- hi lo) 0.005) (strcat "_Km" (PL:FmtKm lo)) (strcat "_Km" (PL:FmtKm lo) "_Km" (PL:FmtKm hi))) ".csv"))
 
 (defun PL:MgHeader ()
   (list "STT" "T\U+00EAn c\U+1ECDc" "Km"
@@ -3467,9 +3468,10 @@
           (mapcar '(lambda (i / v) (setq v (nth i row)) (if (= (type v) 'STR) v (PL:NumStr v prec))) '(2 3 4 5 6 7 8 9 10 11 12 13))
           (list (if (nth 14 row) (nth 14 row) ""))))
 
-(defun PL:MgTable (doc ms pt rows prec txtH / lyr tbl nCols nRows c r stt row s)
+(defun PL:MgPutTable (doc ms pt title header widths rows txtH / lyr tbl nCols nRows c r)
+  ;; bang CAD layer PL_BANG_MUONG; rows = cac dong o chu (tru STT), cot cuoi (ghi chu) can trai
   (setq lyr (PL:EnsureLayer doc "PL_BANG_MUONG" 7))
-  (setq nCols 16 nRows (+ (length rows) 2))
+  (setq nCols (length header) nRows (+ (length rows) 2))
   (setq tbl (vl-catch-all-apply 'vla-AddTable (list ms (vlax-3d-point pt) nRows nCols (* txtH 1.8) (* txtH 12.0))))
   (if (vl-catch-all-error-p tbl)
     (prompt "\n[L\U+1ED7i] Kh\U+00F4ng th\U+1EC3 t\U+1EA1o AutoCAD Table.")
@@ -3477,42 +3479,86 @@
       (vla-put-Layer tbl lyr)
       (vla-put-RegenerateTableSuppressed tbl :vlax-true)
       (setq c 0)
-      (foreach w '(6.0 10.0 11.0 12.0 12.0 12.0 12.0 12.0 12.0 12.0 12.0 10.0 10.0 12.0 10.0 30.0) (vla-SetColumnWidth tbl c (* txtH w)) (setq c (1+ c)))
+      (foreach w widths (vla-SetColumnWidth tbl c (* txtH w)) (setq c (1+ c)))
       (vl-catch-all-apply 'vla-put-HorzCellMargin (list tbl (* txtH 0.25)))
       (vl-catch-all-apply 'vla-put-VertCellMargin (list tbl (* txtH 0.25)))
       (setq r 0)
       (repeat nRows (vl-catch-all-apply 'vla-SetRowHeight (list tbl r (* txtH 1.8))) (setq r (1+ r)))
-      (vla-SetText tbl 0 0 (strcat "B\U+1EA2NG S\U+1ED0 LI\U+1EC6U \U+0110\U+00C0O M\U+01AF\U+01A0NG - "
-                                   (PL:KmRangeStr (mapcar '(lambda (x) (list nil nil nil nil nil nil nil (cadr x))) rows))))
+      (vla-SetText tbl 0 0 title)
       (vla-SetCellTextHeight tbl 0 0 txtH)
       (setq c 0)
-      (foreach s (PL:MgHeader)
+      (foreach s header
         (vla-SetText tbl 1 c s) (vla-SetCellTextHeight tbl 1 c txtH) (vla-SetCellAlignment tbl 1 c acMiddleCenter)
         (setq c (1+ c)))
-      (setq r 2 stt 1)
+      (setq r 2)
       (foreach row rows
-        (vla-SetText tbl r 0 (itoa stt)) (vla-SetCellTextHeight tbl r 0 txtH) (vla-SetCellAlignment tbl r 0 acMiddleCenter)
-        (setq c 1)
-        (foreach s (PL:MgCells row prec)
+        (setq c 0)
+        (foreach s (cons (itoa (1- r)) row)
           (vla-SetText tbl r c s) (vla-SetCellTextHeight tbl r c txtH)
-          (vla-SetCellAlignment tbl r c (if (= c 15) acMiddleLeft acMiddleCenter))
+          (vla-SetCellAlignment tbl r c (if (= c (1- nCols)) acMiddleLeft acMiddleCenter))
           (setq c (1+ c)))
-        (setq stt (1+ stt) r (1+ r)))
+        (setq r (1+ r)))
       (vla-put-RegenerateTableSuppressed tbl :vlax-false)
       (vla-Update tbl))))
 
-(defun PL:MgCsv (rows prec / path lines stt r f ln)
-  (setq path (getfiled "L\U+01B0u CSV s\U+1ED1 li\U+1EC7u MCN m\U+01B0\U+01A1ng" (strcat (getvar "DWGPREFIX") (PL:MgCsvName rows)) "csv" 1))
+(defun PL:MgKmTitle (s rows)
+  (strcat s " - " (PL:KmRangeStr (mapcar '(lambda (x) (list nil nil nil nil nil nil nil (cadr x))) rows))))
+
+(defun PL:MgTable (doc ms pt rows prec txtH)
+  (PL:MgPutTable doc ms pt (PL:MgKmTitle "B\U+1EA2NG S\U+1ED0 LI\U+1EC6U \U+0110\U+00C0O M\U+01AF\U+01A0NG" rows) (PL:MgHeader)
+    '(6.0 10.0 11.0 12.0 12.0 12.0 12.0 12.0 12.0 12.0 12.0 10.0 10.0 12.0 10.0 30.0)
+    (mapcar '(lambda (x) (PL:MgCells x prec)) rows) txtH))
+
+(defun PL:MgPutCsv (dlg name header rows / path lines stt f)
+  ;; rows = cac dong o chu (tru STT)
+  (setq path (getfiled dlg (strcat (getvar "DWGPREFIX") name) "csv" 1))
   (if path
     (progn
-      (setq lines (list "sep=," (PL:JoinComma (PL:MgHeader))) stt 1)
+      (setq lines (list "sep=," (PL:JoinComma header)) stt 1)
       (foreach r rows
-        (setq lines (append lines (list (strcat (itoa stt) "," (PL:JoinComma (PL:MgCells r prec))))) stt (1+ stt)))
+        (setq lines (append lines (list (strcat (itoa stt) "," (PL:JoinComma r)))) stt (1+ stt)))
       (if (PL:WriteUtf8 path lines)
         (prompt (strcat "\n\U+0110\U+00E3 xu\U+1EA5t CSV: " path))
         (if (setq f (open path "w"))
           (progn (foreach ln lines (write-line ln f)) (close f) (prompt (strcat "\n\U+0110\U+00E3 xu\U+1EA5t CSV: " path)))
           (alert "Kh\U+00F4ng th\U+1EC3 ghi file CSV (c\U+00F3 th\U+1EC3 \U+0111ang m\U+1EDF trong Excel)!"))))))
+
+(defun PL:MgCsv (rows prec)
+  (PL:MgPutCsv "L\U+01B0u CSV s\U+1ED1 li\U+1EC7u MCN m\U+01B0\U+01A1ng" (PL:MgCsvName rows "ThongKe_MuongMCN") (PL:MgHeader)
+    (mapcar '(lambda (x) (PL:MgCells x prec)) rows)))
+
+;; ---- Chieu dai net day theo coc -----------------------------------------
+(defun PL:MgDayHeader ()
+  (list "STT" "T\U+00EAn c\U+1ECDc" "Km" "N\U+00E9t day tr\U+00E1i (m)" "N\U+00E9t day ph\U+1EA3i (m)" "T\U+1ED5ng (m)" "Ghi ch\U+00FA"))
+
+(defun PL:MgPolyLen (p / a s)
+  (setq a (car p) s 0.0)
+  (foreach b (cdr p) (setq s (+ s (distance a b)) a b))
+  s)
+
+(defun PL:MgDayLen (title polys r / uniq sd v)
+  ;; -> (coc km (cac doan trai) (cac doan phai)), doan dai truoc; net ve trung chi tinh 1 lan
+  ;; nil = muong dat (khong co net day, cpa, tam lat)
+  (foreach p (PL:MgPolys title polys "DAY")
+    (if (not (vl-some '(lambda (q) (or (equal p q 0.005) (equal (reverse p) q 0.005))) uniq)) (setq uniq (cons p uniq))))
+  (setq sd '(lambda (sg)
+              (setq v (mapcar 'PL:MgPolyLen (vl-remove-if '(lambda (p) (<= (* sg (+ (car (car p)) (car (last p)))) 0.0)) uniq)))
+              (mapcar '(lambda (i) (nth i v)) (vl-sort-i v '>))))   ; vl-sort co the bo phan tu trung
+  (if (or uniq (and (nth 15 r) (> (nth 15 r) 0.0)) (PL:MgPolys title polys "CPA"))
+    (list (car r) (cadr r) (apply sd '(-1.0)) (apply sd '(1.0)))))
+
+(defun PL:MgDayCells (row prec / note a b)
+  ;; 6 o (tru STT) theo PL:MgDayHeader
+  (setq note "" a (caddr row) b (cadddr row))
+  (foreach s (list (list a "Tr\U+00E1i") (list b "Ph\U+1EA3i"))
+    (cond
+      ((null (car s)) (setq note (PL:MgAddNote note (strcat (cadr s) " kh\U+00F4ng c\U+00F3 n\U+00E9t day - ki\U+1EC3m tra"))))
+      ((cdr (car s))
+        (setq note (PL:MgAddNote note (strcat (cadr s) " g\U+1ED3m " (itoa (length (car s))) " \U+0111o\U+1EA1n: " (PL:NumStr (car (car s)) prec)
+                                              (apply 'strcat (mapcar '(lambda (v) (strcat " + " (PL:NumStr v prec))) (cdr (car s))))))))))
+  (list (if (car row) (car row) "") (if (numberp (cadr row)) (PL:FmtKm (cadr row)) "")
+        (if a (PL:NumStr (apply '+ a) prec) "") (if b (PL:NumStr (apply '+ b) prec) "")
+        (if (or a b) (PL:NumStr (apply '+ (append a b)) prec) "") note))
 
 ;; ---- Phan lop dap -------------------------------------------------------
 ;; Vung dap moi ben = phan nam tren tn, duoi duong bao: net day (mat duoi tam lat) -> mep bo -> taluy DBAO.
@@ -3738,6 +3784,7 @@
       "    : toggle { key = \"mg_table\"; label = \"Ch\U+00E8n b\U+1EA3ng th\U+1ED1ng k\U+00EA CAD\"; }"
       "    : toggle { key = \"mg_csv\"; label = \"Xu\U+1EA5t file CSV/Excel\"; }"
       "    : toggle { key = \"mg_fill\"; label = \"Xu\U+1EA5t ph\U+00E2n l\U+1EDBp \U+0111\U+1EAFp (\U+0111\U+01B0\U+1EDDng chia, b\U+1EA3ng, CSV)\"; }"
+      "    : toggle { key = \"mg_day\"; label = \"Xu\U+1EA5t chi\U+1EC1u d\U+00E0i n\U+00E9t day theo c\U+1ECDc (b\U+1EA3ng, CSV)\"; }"
       "    : edit_box { key = \"prec\"; label = \"S\U+1ED1 ch\U+1EEF s\U+1ED1 th\U+1EADp ph\U+00E2n:\"; edit_width = 6; }"
       "    : edit_box { key = \"txt_h\"; label = \"Chi\U+1EC1u cao ch\U+1EEF b\U+1EA3ng:\"; edit_width = 8; }"
       "  }"
@@ -3765,12 +3812,14 @@
       (set_tile "mg_table" (itoa (PL:GetCfg "mg_table")))
       (set_tile "mg_csv"   (itoa (PL:GetCfg "mg_csv")))
       (set_tile "mg_fill"  (itoa (PL:GetCfg "mg_fill")))
+      (set_tile "mg_day"   (itoa (PL:GetCfg "mg_day")))
       (set_tile "prec"     (itoa (PL:GetCfg "prec")))
       (set_tile "txt_h"    (rtos (PL:GetCfg "txt_h") 2 4))
       (action_tile "accept"
         (strcat "(PL:SetCfg \"mg_table\" (atoi (get_tile \"mg_table\")))"
                 "(PL:SetCfg \"mg_csv\" (atoi (get_tile \"mg_csv\")))"
                 "(PL:SetCfg \"mg_fill\" (atoi (get_tile \"mg_fill\")))"
+                "(PL:SetCfg \"mg_day\" (atoi (get_tile \"mg_day\")))"
                 "(setq prec (atoi (get_tile \"prec\")) txth (atof (get_tile \"txt_h\")))"
                 "(PL:SetCfg \"prec\" (max 0 (min 6 prec)))"
                 "(PL:SetCfg \"txt_h\" (if (> txth 0.0) txth 0.2))"
@@ -3780,7 +3829,7 @@
       (unload_dialog dclId)))
   (= res 1))
 
-(defun C:PLMUONG (/ doc ms ss items polys r titles rows prec txtH insPt dup fl d fillRows tot
+(defun C:PLMUONG (/ doc ms ss items polys r titles rows prec txtH insPt dup fl d fillRows dayRows tot
                     *PL:TBLTITLE* *PL:TBLLAYER* *PL:TBLSTYLE* *PL:CSVNAME* *error*)
   (vl-load-com)
   (if (null *PL:CFG*) (PL:LoadConfigFromEnv))
@@ -3821,6 +3870,7 @@
         (setq d (PL:MgDao t1 polys r) fl (if (= (PL:GetCfg "mg_fill") 1) (PL:MgFillSec t1 polys r) (list nil "" nil)))
         (if (/= (cadr fl) "") (setq d (append (reverse (cdr (reverse d))) (list (PL:MgAddNote (last d) (cadr fl))))))
         (setq rows (cons d rows) fillRows (append (reverse (car fl)) fillRows))
+        (if (and (= (PL:GetCfg "mg_day") 1) (setq d (PL:MgDayLen t1 polys r))) (setq dayRows (cons d dayRows)))
         (foreach q (caddr fl) (PL:MgFillDraw t1 (cadr q) (car q))))
       (setq rows (vl-sort rows '(lambda (a b) (< (cadr a) (cadr b)))))
       (if rows
@@ -3836,6 +3886,21 @@
               (setvar "OSMODE" 0)
               (if insPt (PL:MgTable doc ms insPt rows prec txtH))))
           (if (= (PL:GetCfg "mg_csv") 1) (PL:MgCsv rows prec))
+          (if dayRows
+            (progn
+              (setq dayRows (vl-sort dayRows '(lambda (a b) (< (cadr a) (cadr b)))))
+              (prompt (strcat "\n==> Chi\U+1EC1u d\U+00E0i n\U+00E9t day: " (itoa (length dayRows)) " c\U+1ECDc."))
+              (if (= (PL:GetCfg "mg_table") 1)
+                (progn
+                  (if *PL:OLD_OSMODE* (setvar "OSMODE" *PL:OLD_OSMODE*))
+                  (setq insPt (getpoint "\nCh\U+1ECDn \U+0111i\U+1EC3m \U+0111\U+1EB7t b\U+1EA3ng chi\U+1EC1u d\U+00E0i n\U+00E9t day (Enter \U+0111\U+1EC3 b\U+1ECF qua): "))
+                  (setvar "OSMODE" 0)
+                  (if insPt
+                    (PL:MgPutTable doc ms insPt (PL:MgKmTitle "B\U+1EA2NG CHI\U+1EC0U D\U+00C0I N\U+00C9T DAY" dayRows) (PL:MgDayHeader)
+                      '(6.0 10.0 11.0 12.0 12.0 12.0 36.0) (mapcar '(lambda (x) (PL:MgDayCells x prec)) dayRows) txtH))))
+              (if (= (PL:GetCfg "mg_csv") 1)
+                (PL:MgPutCsv "L\U+01B0u CSV chi\U+1EC1u d\U+00E0i n\U+00E9t day" (PL:MgCsvName dayRows "ThongKe_DayMuong") (PL:MgDayHeader)
+                  (mapcar '(lambda (x) (PL:MgDayCells x prec)) dayRows)))))
           (setq fillRows (PL:SortByKm (reverse fillRows)))
           (if fillRows
             (progn

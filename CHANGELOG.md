@@ -1,5 +1,9 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+
+- PLMUONG: them bang chieu dai net day theo tung coc (trai, phai, tong) va CSV ThongKe_DayMuong; tat / bat bang o "Xuat chieu dai net day theo coc" trong hop thoai.
+
 ## 2.8.3
 
 - Het bi AutoCAD hoi nap PhanLop.lsp moi lan mo ban ve: bo cai them o chon "Tin cay thu muc cai PhanLop" (mac dinh tat), them lenh PLTRUST; neu thu muc chua duoc tin cay thi PhanLop hoi 1 lan. Chi them khi nguoi dung dong y; go cai dat thi go luon khoi danh sach.

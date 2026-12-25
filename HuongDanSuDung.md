@@ -109,6 +109,9 @@ Dùng cho bản vẽ MCN lớn: chọn các Hatch đắp đất đã có, công 
   - Đáy không có `cpa`: ô ghi **Đắp**.
 - **Mương đất**: 4 góc lấy theo polyline `BK-TN-TK` màu đỏ (rộng nhất, đi qua tim). Mặt cắt không có polyline này thì lấy theo bảng và có ghi chú.
 - Cao độ quy đổi theo đường `tn` và hàng cao độ tự nhiên tại tim. Cột Ghi chú nêu đỉnh đắp và các mặt cắt cần kiểm tra.
+- **Chiều dài nét `day`**: bảng riêng theo từng cọc, gồm bên trái, bên phải và tổng, đo theo nét vẽ trên layer `day` (theo mặt mái nghiêng). Có thêm file `ThongKe_DayMuong...csv`. Bỏ chọn ô **Xuất chiều dài nét day theo cọc** nếu không cần.
+  - Một bên có nhiều đoạn thì cộng tất cả, cột Ghi chú nêu từng đoạn; nét vẽ trùng chỉ tính một lần.
+  - Mương có tấm đan mà thiếu nét `day` vẫn có dòng, ô để trống và có ghi chú. Mương đất không có nét `day` thì không đưa vào bảng.
 - **Phân lớp đắp**: mặt cắt có đắp được tự chia lớp 0,2 m từ đáy lớp lót đỉnh mái xuống, lớp dưới cùng là phần còn lại; phần còn lại mỏng hơn 0,1 m thì gộp vào lớp kề. Phần trên đáy lót là một lớp duy nhất; đánh số L1 từ dưới lên.
   - Bỏ chọn ô **Xuất phân lớp đắp** trong hộp thoại nếu chỉ cần số liệu mương: không vẽ, không xuất bảng/CSV phân lớp đắp; nét phân lớp đã vẽ từ trước được giữ nguyên.
   - Vùng đắp mỗi bên giới hạn bởi taluy `DBAO`, đường `tn` và nét `day`. Taluy vẽ màu vàng trên layer `BK-TN-TK`, `BK-BANG TN-TEXT`, `cpa`, hoặc polyline 2 điểm trên layer `tn` (có ghi chú) cũng được nhận.
